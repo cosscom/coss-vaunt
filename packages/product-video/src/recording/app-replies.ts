@@ -86,6 +86,18 @@ const MAX_GAP_MS = 450;
 /** A long reply streams faster rather than running past the scene: recordings are at most 8 s. */
 const MAX_STREAM_MS = 3000;
 
+/**
+ * Whether a reply's body says anything: an event stream that only ends (`data: [DONE]`), or a blank body, doesn't.
+ * Apps sometimes answer that way when their model call fails, and saving it would replay the silence in every take.
+ */
+export function hasReplyContent(chunks: readonly TimedChunk[]): boolean {
+  const body = chunks.map((chunk) => chunk.text).join("");
+  return body
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .some((line) => line !== "" && line !== "data: [DONE]" && !line.startsWith(":"));
+}
+
 /** A reply retimed to play well in a short scene: same chunks and order, long waits shortened. */
 export function paceChunks(chunks: readonly TimedChunk[]): TimedChunk[] {
   let previous = 0;
@@ -137,7 +149,8 @@ export async function readAppReplies(projectDir: string): Promise<AppReply[]> {
           .catch(() => null)
       )
   );
-  return replies.filter((reply): reply is AppReply => reply !== null);
+  // A reply saved before empty ones were refused would replay the silence; asking again is better.
+  return replies.filter((reply): reply is AppReply => reply !== null && hasReplyContent(reply.chunks));
 }
 
 export async function writeAppReply(projectDir: string, reply: AppReply): Promise<void> {
@@ -221,8 +234,8 @@ export function createReplyRecorder({
             fail(entry, `HTTP ${entry.status}${body ? ` ${body}` : ""}`);
             return;
           }
-          if (entry.chunks.length === 0) {
-            fail(entry, "the reply was empty");
+          if (!hasReplyContent(entry.chunks)) {
+            fail(entry, "the reply was empty, so it wasn't saved; rehearsing again asks the app again");
             return;
           }
           const { startedAt: _startedAt, ...reply } = entry;

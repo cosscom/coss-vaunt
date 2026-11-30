@@ -1,7 +1,7 @@
 import type { Action, Clip, Project } from "../storyboard/storyboard-schema";
 import { isAppPath } from "./app-path";
 import { captureDpr, MAX_CAPTURE_DPR, MIN_CAPTURE_DPR } from "./capture-dpr";
-import { type ReplayStep, replayChain } from "./replay-chain";
+import { chainStart, type ReplayStep, replayChain } from "./replay-chain";
 
 /** Bump when the recorder changes what it captures, so old recordings stop matching. */
 export const RECORDER_VERSION = 4;
@@ -10,6 +10,7 @@ export const RECORDER_VERSION = 4;
 export const RECORDING_VIEWPORT = { width: 1440, height: 900 };
 /** Projects made before they kept the author's timezone record in UTC. */
 export const DEFAULT_RECORDING_TIMEZONE = "UTC";
+/** The clock of recordings made before clips kept the time they were scripted. */
 export const RECORDING_CLOCK_TIME = "2026-11-18T08:00:00.000Z";
 
 /** Everything that changes a recording's pixels; camera, text and audio edits stay out. */
@@ -27,6 +28,8 @@ export type CaptureSpec = {
   timezone: string;
   /** Recordings replayed before capture, earliest first; absent for a fresh start so older hashes still match. */
   replay?: ReplayStep[];
+  /** The page's starting clock: the chain's first clip's, so a continued take carries on the same day. */
+  clockTime: string;
 };
 
 export function captureSpecFor({
@@ -41,6 +44,8 @@ export function captureSpecFor({
   if (clip.source.kind !== "recording") throw new Error(`Clip "${clip.name}" is not a recording`);
   if (!isAppPath(clip.source.route)) throw new Error(`Route ${clip.source.route} is not a path in the app`);
   const replay = replayChain(project.videoTracks, clip);
+  const start = chainStart(project.videoTracks, clip);
+  const clockTime = (start.source.kind === "recording" && start.source.clockTime) || RECORDING_CLOCK_TIME;
   return {
     recorderVersion: RECORDER_VERSION,
     route: clip.source.route,
@@ -53,6 +58,7 @@ export function captureSpecFor({
     focus: clip.focus ?? null,
     timezone: project.settings.timezone ?? DEFAULT_RECORDING_TIMEZONE,
     replay: replay.length > 0 ? replay : undefined,
+    clockTime,
   };
 }
 
@@ -97,7 +103,8 @@ export function fnv1a64(text: string): string {
 }
 
 export function captureHash(spec: CaptureSpec): string {
-  return fnv1a64(canonicalJson({ ...spec, clockTime: RECORDING_CLOCK_TIME }));
+  // Older hashes already folded in the fixed clock under this key, so their takes still match.
+  return fnv1a64(canonicalJson(spec));
 }
 
 export function captureHashForClip(args: Parameters<typeof captureSpecFor>[0]): string {

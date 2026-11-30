@@ -138,7 +138,18 @@ function EmptyThread({ agent }: { agent: AgentModel }): React.ReactElement {
   );
 }
 
-/** What the agent changed: one line each, with Undo, and Generate once there's a board to record. */
+/** The draft the board holds now: an older one's Generate would record a board that's gone. */
+function latestDraftId(messages: readonly AgentMessage[]): string | undefined {
+  for (const message of [...messages].reverse()) {
+    const draft = (message.changes ?? []).findLast(
+      (change) => change.kind === "board" && !change.undone && !change.failed
+    );
+    if (draft) return draft.id;
+  }
+  return undefined;
+}
+
+/** What the agent changed: one line each, with Undo, and Generate on the latest draft once there's a board. */
 function ChangeCard({
   agent,
   message,
@@ -148,7 +159,7 @@ function ChangeCard({
   message: AgentMessage;
   change: AgentChange;
 }): React.ReactElement {
-  const showGenerate = change.kind === "board" && !change.undone && !change.failed && agent.canGenerate;
+  const showGenerate = change.id === latestDraftId(agent.thread.messages) && agent.canGenerate;
   const Icon = change.failed ? CircleAlertIcon : CheckIcon;
   return (
     <div
@@ -187,7 +198,12 @@ function ChangeCard({
         )}
       </div>
       {change.kind === "board" && change.rationale ? <Rationale text={change.rationale} /> : null}
-      {showGenerate ? (
+      {showGenerate && agent.generating ? (
+        <Button className="w-full" onClick={agent.stopGenerating} size="sm" variant="secondary">
+          <span aria-hidden="true" className="size-2 rounded-[2px] bg-current" />
+          {copy.stopGenerating}
+        </Button>
+      ) : showGenerate ? (
         <Button className="w-full" onClick={agent.generate} size="sm">
           {copy.generate}
         </Button>
@@ -251,15 +267,16 @@ function AssistantTurn({
         message.failed && "text-destructive-foreground"
       )}>
       {message.content ? <AgentRichText text={message.content} /> : null}
+      {/* What it changed, then the question it's waiting on, so the question is the last thing in the reply. */}
+      {message.changes?.map((change) => (
+        <ChangeCard agent={agent} change={change} key={change.id} message={message} />
+      ))}
       {message.ask ? (
         <div className="flex flex-col gap-2">
           <p className="font-medium text-foreground">{message.ask.question}</p>
           <Replies agent={agent} live={latest} options={message.ask.options} />
         </div>
       ) : null}
-      {message.changes?.map((change) => (
-        <ChangeCard agent={agent} change={change} key={change.id} message={message} />
-      ))}
       {streamingHere && (empty || agent.thread.status) ? (
         <span className="flex items-center gap-2 text-muted-foreground">
           <AgentMorphLoader className="size-4" />

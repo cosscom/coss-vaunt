@@ -21,7 +21,12 @@ import { actionEnd, type RecordingScript, recordingScriptSchema, scriptErrors } 
 import type { StudioModel } from "./studio-model";
 import { runUntilSubmitted, type SubmitLoopUsage } from "./submit-tool-loop";
 
-const MAX_STEPS = 24;
+// A scene that crosses a few pages needs a snapshot, a click and a selector check for each step it takes, so a
+// longer take gets more of them.
+const BASE_STEPS = 40;
+const STEPS_PER_EXTRA_SECOND = 3;
+const maxStepsFor = (seconds: number) =>
+  BASE_STEPS + Math.max(0, Math.ceil((seconds - 8) * STEPS_PER_EXTRA_SECOND));
 const MAX_ATTEMPTS = 3;
 const MAX_REPLAY_PAUSE_MS = 4_000;
 const DESCRIBED_ATTRIBUTES = [
@@ -32,6 +37,8 @@ const DESCRIBED_ATTRIBUTES = [
   "placeholder",
   "role",
   "type",
+  "title",
+  "href",
 ] as const;
 
 type RecordingNode = Extract<BoardNode, { kind: "recording" }>;
@@ -44,10 +51,13 @@ function candidateSelectors(attributes: Record<string, string | null>): string[]
   const testId = attributes["data-testid"];
   if (testId) candidates.push(`[data-testid=${quote(testId)}]`);
   if (attributes.id && /^[A-Za-z][\w-]*$/.test(attributes.id)) candidates.push(`#${attributes.id}`);
-  for (const name of ["name", "aria-label", "placeholder"] as const) {
+  for (const name of ["name", "aria-label", "placeholder", "title"] as const) {
     const value = attributes[name];
     if (value) candidates.push(`[${name}=${quote(value)}]`);
   }
+  // Links without a label of their own, like a list's rows, are told apart by where they go.
+  const { href } = attributes;
+  if (href && !/^(javascript:|#$)/i.test(href)) candidates.push(`a[href=${quote(href)}]`);
   return candidates;
 }
 
@@ -118,7 +128,10 @@ export async function exploreRecording({
     viewport: RECORDING_VIEWPORT,
     timezone,
   });
+  // A fresh browser from the signed-in state, as the recorder starts: what the app remembers in the page (a
+  // dismissed prompt, a closed banner) while exploring isn't there when the script plays.
   const reset = async () => {
+    await browser.close();
     await browser.open(node.route);
     if (previous) await playActions(browser, previous.actions);
   };
@@ -200,18 +213,21 @@ export async function exploreRecording({
         for (const name of DESCRIBED_ATTRIBUTES) attributes[name] = await browser.attribute(element, name);
         const candidates = [];
         for (const selector of candidateSelectors(attributes)) {
-          const matches = await browser.count(selector);
-          candidates.push({ selector, matches });
+          const matches = await browser.visibleCount(selector);
+          const hidden = (await browser.count(selector)) - matches;
+          candidates.push({ selector, matches, ...(hidden > 0 ? { hidden } : {}) });
         }
         return { attributes, candidates };
       }),
     }),
     countSelector: tool({
-      description: "How many elements a CSS selector matches, and whether the first is visible.",
+      description:
+        "How many visible elements a CSS selector matches. Hidden matches (a collapsed mobile menu) are counted apart; the recorder skips them.",
       inputSchema: z.object({ selector: z.string().min(1) }),
       execute: safely(async ({ selector }: { selector: string }) => {
-        const matches = await browser.count(selector);
-        return { matches, visible: matches > 0 && (await browser.visible(selector)) };
+        const matches = await browser.visibleCount(selector);
+        const hidden = (await browser.count(selector)) - matches;
+        return { matches, ...(hidden > 0 ? { hidden } : {}) };
       }),
     }),
   };
@@ -224,7 +240,7 @@ export async function exploreRecording({
       system: recordingExplorerSystemPrompt({ route: node.route, appNotes, signedIn: login !== null }),
       prompt: recordingExplorerUserPrompt({ node, previous, brief }),
       tools,
-      maxSteps: MAX_STEPS,
+      maxSteps: maxStepsFor(node.duration),
       submit: {
         name: SUBMIT_SCRIPT_TOOL,
         description: "Submit the recording script. Returns errors to fix, or accepted.",

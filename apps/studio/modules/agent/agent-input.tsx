@@ -53,34 +53,39 @@ export function AgentInput({
         "**:data-[slot=composer]:rounded-b-[calc(var(--agent-composer-radius)+1px)]",
         className
       )}>
-      <BorderBeam state={agent.busy ? "active" : "idle"}>
-        <AgentComposer
-          autoFocus={false}
-          header={
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
-              {agent.chips.map((chip) => (
-                <Chip
-                  chip={chip}
-                  key={chip.id}
-                  onRemove={chip.kind === "project" ? undefined : () => agent.dismiss(chip.id)}
-                />
-              ))}
-            </div>
-          }
-          headerOpen
-          inputLabel={copy.inputLabel}
-          isBusy={agent.busy}
-          leadingActions={<ModelPicker onOpenSettings={onOpenSettings} />}
-          onStop={agent.thread.stop}
-          onSubmit={() => agent.ask(agent.draft)}
-          onValueChange={agent.setDraft}
-          placeholder={copy.placeholder}
-          rows={2}
-          sendLabel={copy.send}
-          stopLabel={copy.stop}
-          value={agent.draft}
-        />
-      </BorderBeam>
+      <AgentComposer
+        autoFocus={false}
+        header={
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            {agent.chips.map((chip) => (
+              <Chip
+                chip={chip}
+                key={chip.id}
+                onRemove={chip.kind === "project" ? undefined : () => agent.dismiss(chip.id)}
+              />
+            ))}
+          </div>
+        }
+        headerOpen
+        inputLabel={copy.inputLabel}
+        // Generating counts as busy so the stop button shows; with only that running, a typed prompt still sends.
+        allowSubmitWhileBusy={!agent.busy}
+        isBusy={agent.busy || agent.generating}
+        leadingActions={<ModelPicker onOpenSettings={onOpenSettings} />}
+        onStop={agent.stopAll}
+        onSubmit={() => agent.ask(agent.draft)}
+        onValueChange={agent.setDraft}
+        placeholder={copy.placeholder}
+        rows={2}
+        sendLabel={copy.send}
+        stopLabel={copy.stop}
+        value={agent.draft}
+        wrapInput={(input) => (
+          <BorderBeam className="z-10" state={agent.busy ? "active" : "idle"}>
+            {input}
+          </BorderBeam>
+        )}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { type FfmpegInstallEvent, followFfmpegInstall } from "@coss/vaunt-engine/setup/ffmpeg-install";
+import { EVENT_STREAM_HEADERS } from "@/modules/event-stream";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,6 @@ export async function POST(request: Request): Promise<Response> {
   });
   request.signal.addEventListener("abort", () => unsubscribe?.());
   return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" },
+    headers: EVENT_STREAM_HEADERS,
   });
 }

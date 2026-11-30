@@ -107,6 +107,11 @@ export const clipSourceSchema = z.discriminatedUnion("kind", [
     captureLength: z.number().positive().optional(),
     /** The cursor drawn over the recording; absent means visible, size 1, arrow. */
     cursor: cursorSettingsSchema.optional(),
+    /**
+     * The page's clock when the scene was scripted, so the take shows the day the agent explored (this week's
+     * bookings, not some other week's). Absent on older clips, which keep the recorder's fixed clock.
+     */
+    clockTime: z.iso.datetime().optional(),
   }),
   z.object({
     kind: z.literal("import"),

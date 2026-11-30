@@ -25,7 +25,7 @@ import {
   readAppReplies,
 } from "./app-replies";
 import { signIn } from "./app-sign-in";
-import { type CaptureSpec, captureHash, captureSpecFor, RECORDING_CLOCK_TIME } from "./capture-hash";
+import { type CaptureSpec, captureHash, captureSpecFor } from "./capture-hash";
 import { cursorPointAtFrame, type Point, restPoint } from "./cursor-path";
 import { ffmpegHasEncoder } from "./ffmpeg";
 import { assertAllowedRecordingHost } from "./host-allowlist";
@@ -54,6 +54,16 @@ const REPLY_POLL_MS = 200;
 const PREROLL_STEPS = 30;
 const PREROLL_STEP_MS = 100;
 const PAGE_SEED = 20_261_118;
+
+/**
+ * The page's randomness for one take: the same every time that take is recorded, so its pixels match, but
+ * different for every script. Apps name new server-side things with `crypto.randomUUID()` (a chat session, a
+ * draft); one seed for every recording gave them all the same "new" chat session, and the app refused the second
+ * conversation in it.
+ */
+function takeSeed(spec: CaptureSpec): number {
+  return (Number.parseInt(captureHash(spec).slice(0, 8), 16) ^ PAGE_SEED) >>> 0;
+}
 const REPLAY_FPS = 10;
 const PROXY_DPR = 1;
 
@@ -218,10 +228,10 @@ async function capture({
       colorScheme: spec.theme,
       reducedMotion: "no-preference",
     });
-    const startTime = Date.parse(RECORDING_CLOCK_TIME);
+    const startTime = Date.parse(spec.clockTime);
     await context.clock.install({ time: startTime });
     await context.clock.pauseAt(startTime + 1000);
-    await context.addInitScript({ content: pageRuntimeScript(BASE_CSS, saved) });
+    await context.addInitScript({ content: pageRuntimeScript(BASE_CSS, saved, takeSeed(spec)) });
     let page: Page | null = null;
     const replies = createReplyRecorder({
       projectDir,
@@ -276,8 +286,8 @@ async function capture({
  * The page runtime: seeded randomness, faked writes and observers that report on page time. With `replies`, chat
  * messages get the app's real reply (saved ones replay); without, they're faked like any other write.
  */
-export function pageRuntimeScript(css = "", replies: PageReply[] | null = null): string {
-  return recordingRuntimeScript({ seed: PAGE_SEED, css, replies });
+export function pageRuntimeScript(css = "", replies: PageReply[] | null = null, seed = PAGE_SEED): string {
+  return recordingRuntimeScript({ seed, css, replies });
 }
 
 type NetworkTracker = {

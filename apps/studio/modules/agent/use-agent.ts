@@ -180,9 +180,15 @@ function useThread(projectId: string, effects: AgentEffects) {
         );
         return;
       }
+      // A fetch that never connects rejects with a TypeError ("Load failed", "Failed to fetch"), which says nothing useful.
+      const unreachable = error instanceof TypeError;
       patch((message) => ({
         ...message,
-        content: error instanceof Error && error.message ? error.message : copy.failed,
+        content: unreachable
+          ? copy.unreachable
+          : error instanceof Error && error.message
+            ? error.message
+            : copy.failed,
         failed: true,
       }));
     } finally {
@@ -234,7 +240,17 @@ function useThread(projectId: string, effects: AgentEffects) {
 export function useAgent(
   editor: EditorState,
   clock: PlaybackClock,
-  { selectedScene, onGenerate }: { selectedScene: BoardNode | null; onGenerate: () => void }
+  {
+    selectedScene,
+    generating,
+    onGenerate,
+    onStopGenerating,
+  }: {
+    selectedScene: BoardNode | null;
+    generating: boolean;
+    onGenerate: () => void;
+    onStopGenerating: () => void;
+  }
 ) {
   const thread = useThread(editor.project.id, {
     board: () => editor.board,
@@ -284,7 +300,15 @@ export function useAgent(
     busy: thread.streaming,
     /** Whether the board has scenes to generate, for the agent's card. */
     canGenerate: editor.board.nodes.length > 0,
+    /** Whether the board's clips are being generated, so its Generate button shows it's working. */
+    generating,
     generate: onGenerate,
+    stopGenerating: onStopGenerating,
+    /** Stops whatever is running: the agent's reply and the board's generation. */
+    stopAll: () => {
+      if (thread.streaming) thread.stop();
+      if (generating) onStopGenerating();
+    },
   };
 }
 

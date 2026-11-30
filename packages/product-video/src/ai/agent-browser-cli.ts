@@ -141,6 +141,12 @@ export class AgentBrowserSession {
     return Number((await this.run(["get", "count", selector])).count ?? 0);
   }
 
+  /** How many elements `selector` matches that are rendered, the ones a recording can target. */
+  async visibleCount(selector: string): Promise<number> {
+    const script = `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden").length`;
+    return Number((await this.run(["eval", script])).result ?? 0);
+  }
+
   async visible(selector: string): Promise<boolean> {
     const data = await this.run(["is", "visible", selector]).catch(() => ({ visible: false }));
     return data.visible === true;

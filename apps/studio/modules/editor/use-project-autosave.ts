@@ -2,11 +2,11 @@
 
 import type { Project } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import { useEffect, useRef, useState } from "react";
-import { saveProjectInOrder } from "./project-save-queue";
+import { type ProjectSaver, StaleProjectError } from "./project-save-queue";
 
 export type SaveStatus = "saved" | "saving" | "error";
 
-export function useProjectAutosave(project: Project, delayMs = 500): SaveStatus {
+export function useProjectAutosave(project: Project, save: ProjectSaver, delayMs = 500): SaveStatus {
   const [status, setStatus] = useState<SaveStatus>("saved");
   const lastSaved = useRef(project);
 
@@ -16,18 +16,19 @@ export function useProjectAutosave(project: Project, delayMs = 500): SaveStatus 
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        await saveProjectInOrder(project);
+        await save(project);
         lastSaved.current = project;
         if (!cancelled) setStatus("saved");
-      } catch {
-        if (!cancelled) setStatus("error");
+      } catch (error) {
+        // A stale copy is reloading; it isn't a failed save to show.
+        if (!cancelled && !(error instanceof StaleProjectError)) setStatus("error");
       }
     }, delayMs);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [project, delayMs]);
+  }, [project, save, delayMs]);
 
   return status;
 }

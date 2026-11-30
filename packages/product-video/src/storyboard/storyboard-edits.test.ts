@@ -178,9 +178,9 @@ describe("moveClip", () => {
 });
 
 describe("trimClip", () => {
-  it("caps recordings at eight seconds", () => {
+  it("caps recordings at a minute", () => {
     const recording = { ...createRecordingClip({ name: "Rec", route: "/home" }), id: "r" };
-    expect(findClip(trimClip(projectWith(recording), "r", "end", 20), "r")?.duration).toBe(8);
+    expect(findClip(trimClip(projectWith(recording), "r", "end", 90), "r")?.duration).toBe(60);
   });
 
   it("stops the end edge at the next clip's overlap limit", () => {

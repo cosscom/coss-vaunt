@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createProject, createRecordingClip } from "../storyboard/storyboard-factories";
 import type { Clip, Project } from "../storyboard/storyboard-schema";
-import { canonicalJson, captureHashForClip, captureSpecFor, fnv1a64 } from "./capture-hash";
+import {
+  canonicalJson,
+  captureHashForClip,
+  captureSpecFor,
+  fnv1a64,
+  RECORDING_CLOCK_TIME,
+} from "./capture-hash";
 
 const project: Project = {
   ...createProject({ name: "Demo", now: new Date("2026-11-18T08:00:00Z") }),
@@ -115,6 +121,25 @@ describe("captureHashForClip", () => {
     ];
     for (const other of changed) expect(other).not.toBe(base);
     expect(new Set(changed).size).toBe(changed.length);
+  });
+
+  it("keeps older clips' hashes, which folded in the fixed clock", () => {
+    const { clockTime, ...spec } = captureSpecFor({ project, clip });
+    expect(clockTime).toBe(RECORDING_CLOCK_TIME);
+    expect(hash()).toBe(fnv1a64(canonicalJson({ ...spec, clockTime: RECORDING_CLOCK_TIME })));
+  });
+
+  it("records on the clock the scene was scripted at, and a continued clip on its chain's", () => {
+    const clockTime = "2026-11-30T21:14:00.000Z";
+    const first = { ...clip, source: { ...clip.source, clockTime } } as Clip;
+    expect(hash({ source: first.source })).not.toBe(hash());
+    const next: Clip = {
+      ...clip,
+      id: "clip-2",
+      source: { kind: "recording", route: "/home", actions: [], startFrom: { clipId: first.id } },
+    };
+    const videoTracks = [{ ...project.videoTracks[0], clips: [first, next] }] as Project["videoTracks"];
+    expect(captureSpecFor({ project: { ...project, videoTracks }, clip: next }).clockTime).toBe(clockTime);
   });
 
   it("uses the project theme unless one is given", () => {

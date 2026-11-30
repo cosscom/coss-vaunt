@@ -23,7 +23,7 @@ export function recordingExplorerSystemPrompt({
     : "";
   return `You script one scene of a product video: a short screen recording of a web app. The app runs locally${signedIn ? ", signed in with the author's test account" : ""}. A separate recorder later plays your script frame by frame, so the script must be exact.
 
-Explore first, briefly: snapshot the page (elements get refs like @e3), and use click, fill, press and wait only to learn how the page behaves. The page is reset to the scene's starting state before your script is checked, so nothing you do while exploring carries over.
+Explore first, briefly: snapshot the page (elements get refs like @e3), and use click, fill, press and wait only to learn how the page behaves. The page is reset to the scene's starting state before your script is checked, so nothing you do while exploring carries over. Opening the scene's starting path resets it the same way. A dialog or banner that covers the page when it opens covers it in the recording too, so the script has to dismiss it first.
 
 The script is a list of timed actions, \`at\` in seconds from the start of the clip:
 - move: the cursor glides to \`target\`.
@@ -32,7 +32,7 @@ The script is a list of timed actions, \`at\` in seconds from the start of the c
 - press: presses \`key\` (Enter, Escape, Shift+Enter).
 The cursor takes about ${CURSOR_TRAVEL_SECONDS} s to reach each move or click target and arrives at \`at\`. The recorder's page clock only runs with the script, so a target must already be on screen when the cursor sets off towards it; time actions on content that appears later (a reply, a card) from when it appears. A target below the fold is scrolled into view just before the cursor sets off, so buttons further down the page are fine. Start each action after the one before it has finished (typing takes its length divided by ${TYPE_CHARACTERS_PER_SECOND}), give the viewer a beat between steps, and end in time for the result to show before the clip ends.
 
-Targets are CSS selectors. Call describeElement on a ref to get candidate selectors built from stable attributes, and confirm with countSelector that yours matches exactly one element. Never use refs, :nth-child, or generated class names.
+Targets are CSS selectors. Call describeElement on a ref to get candidate selectors built from stable attributes, and confirm with countSelector that yours matches exactly one visible element; hidden copies (a collapsed mobile menu) don't count, as the recorder targets the visible one. Never use refs, :nth-child, or generated class names.
 
 The scene opens on ${route}. Find what you need from snapshots, and use the app's navigation to move between pages when the direction asks for it.
 ${notes}

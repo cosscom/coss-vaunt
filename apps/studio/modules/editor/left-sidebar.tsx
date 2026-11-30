@@ -28,6 +28,7 @@ export function LeftSidebar({
   clock,
   storyboard,
   generation,
+  agentBusy,
   onPlanWithAgent,
   visible,
 }: {
@@ -36,6 +37,8 @@ export function LeftSidebar({
   /** The board's edits and selection, shared with the agent so it sees the selected scene. */
   storyboard: StoryboardActions;
   generation: BoardGeneration;
+  /** The agent is answering; on an empty board that means it's drafting one. */
+  agentBusy: boolean;
   onPlanWithAgent: () => void;
   /** Whether the sidebar's column is open; closed, it stays mounted but stops fetching the asset listing. */
   visible: boolean;
@@ -80,6 +83,7 @@ export function LeftSidebar({
         <TabsPanel className={cn("flex flex-col", !open && "hidden")} keepMounted value="storyboard">
           <StoryboardPanel
             actions={storyboard}
+            agentBusy={agentBusy}
             files={files}
             generation={generation}
             onAssetsChanged={refresh}

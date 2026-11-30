@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Board, BoardNode } from "../storyboard/board-schema";
 import { createProject } from "../storyboard/storyboard-factories";
 import type { Project } from "../storyboard/storyboard-schema";
-import { type GenerateBoardDeps, generateBoard } from "./generate-board";
+import { type GenerateBoardDeps, generateBoard, MAX_RECORDINGS_AT_ONCE } from "./generate-board";
 import type { GenerationEvent } from "./generation-events";
 import { defaultTextEffect } from "./node-clips";
 
@@ -68,7 +68,7 @@ function fakeDeps(recorded: Project[]): GenerateBoardDeps {
 }
 
 describe("generateBoard", () => {
-  it("generates nodes in story order and chains recordings", async () => {
+  it("generates nodes at once and chains recordings", async () => {
     const events: GenerationEvent[] = [];
     const recorded: Project[] = [];
     await generateBoard({ project, board, emit: (event) => events.push(event), deps: fakeDeps(recorded) });
@@ -77,7 +77,10 @@ describe("generateBoard", () => {
     expect(statuses.slice(0, 4)).toEqual(["hook:queued", "ask:queued", "approve:queued", "logo:queued"]);
     expect(statuses).toContain("ask:exploring");
     expect(statuses).toContain("ask:recording");
-    expect(statuses.at(-2)).toBe("logo:failed");
+    expect(statuses).toContain("logo:failed");
+    // The media scene doesn't wait for the recordings before it; the continuing recording waits for its predecessor.
+    expect(statuses.indexOf("logo:failed")).toBeLessThan(statuses.indexOf("ask:done"));
+    expect(statuses.indexOf("ask:done")).toBeLessThan(statuses.indexOf("approve:exploring"));
     expect(statuses.at(-1)).toBe("end");
 
     const doneClips = (nodeId: string) =>
@@ -89,6 +92,36 @@ describe("generateBoard", () => {
     expect(approve.source).toMatchObject({ kind: "recording", startFrom: { clipId: ask.id } });
     // The recorder sees the predecessor on the timeline, so it can replay it.
     expect(recorded[1].videoTracks[0].clips.map((clip) => clip.id)).toEqual([hook.id, ask.id, approve.id]);
+  });
+
+  it("records fresh scenes side by side, a few at a time", async () => {
+    const fresh: Board = {
+      brief: "",
+      nodes: ["a", "b", "c"].map((id, index) => recordingNode(id, index * 100, "fresh")),
+      edges: [],
+    };
+    let running = 0;
+    let peak = 0;
+    const deps = fakeDeps([]);
+    await generateBoard({
+      project,
+      board: fresh,
+      emit: () => undefined,
+      deps: {
+        ...deps,
+        explore: async (input) => {
+          running++;
+          peak = Math.max(peak, running);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return deps.explore(input);
+        },
+        record: async (input) => {
+          running--;
+          return deps.record(input);
+        },
+      },
+    });
+    expect(peak).toBe(MAX_RECORDINGS_AT_ONCE);
   });
 
   it("regenerates one node under its existing clip id", async () => {

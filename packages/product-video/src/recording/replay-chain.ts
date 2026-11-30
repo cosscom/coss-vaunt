@@ -11,6 +11,19 @@ function findRecordingClip(videoTracks: Project["videoTracks"], clipId: string):
   return null;
 }
 
+/** The recording a chain of continuing clips starts with: `clip` itself when it starts fresh. */
+export function chainStart(videoTracks: Project["videoTracks"] | undefined, clip: Clip): Clip {
+  let start = clip;
+  const seen = new Set([clip.id]);
+  while (start.source.kind === "recording" && start.source.startFrom && videoTracks) {
+    const previous = findRecordingClip(videoTracks, start.source.startFrom.clipId);
+    if (!previous || seen.has(previous.id)) break;
+    seen.add(previous.id);
+    start = previous;
+  }
+  return start;
+}
+
 /** The clips `clip` continues from, earliest first; empty when it starts fresh. */
 export function replayChain(videoTracks: Project["videoTracks"] | undefined, clip: Clip): ReplayStep[] {
   if (clip.source.kind !== "recording" || !clip.source.startFrom) return [];

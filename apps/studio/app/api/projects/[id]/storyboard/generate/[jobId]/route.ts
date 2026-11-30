@@ -1,5 +1,6 @@
 import { type GenerationEvent, isGenerationEnd } from "@coss/vaunt-engine/ai/generation-events";
 import { followGenerationJob } from "@coss/vaunt-engine/ai/generation-jobs";
+import { EVENT_STREAM_HEADERS } from "@/modules/event-stream";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,6 @@ export async function GET(request: Request, { params }: GenerationRouteContext):
   if (!subscription.stop) return Response.json({ error: "Generation not found" }, { status: 404 });
   request.signal.addEventListener("abort", () => subscription.stop?.());
   return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" },
+    headers: EVENT_STREAM_HEADERS,
   });
 }

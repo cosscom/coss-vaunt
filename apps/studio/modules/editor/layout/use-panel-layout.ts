@@ -8,7 +8,7 @@ export const PANEL_SPECS = {
   inspector: { min: 300, max: 520, defaultSize: 336, collapsible: true },
   /** Sized to its content (`fitContent`) until someone drags it; double-clicking the splitter goes back to that. */
   timeline: { min: 160, max: 640, defaultSize: 320, collapsible: false, fitsContent: true },
-  /** Hidden until opened from the title bar, the storyboard or ⌘L, so the editor starts clean. */
+  /** Hidden until opened from the title bar, the storyboard or ⌘L, so the editor starts clean; every time it opens. */
   agent: { min: 300, max: 520, defaultSize: 360, collapsible: true, defaultCollapsed: true },
 } satisfies Record<string, PanelSpec>;
 
@@ -60,11 +60,11 @@ export function usePanelLayout() {
         typeof stored === "object" && stored !== null ? { ...(stored as Record<string, unknown>) } : {};
       if (current === null) delete record.agent;
       setFitting(restoreFitting(record));
-      setSizes(
-        Object.fromEntries(
-          PANEL_IDS.map((id) => [id, restorePanel(PANEL_SPECS[id], record[id])])
-        ) as PanelSizes
-      );
+      const restored = Object.fromEntries(
+        PANEL_IDS.map((id) => [id, restorePanel(PANEL_SPECS[id], record[id])])
+      ) as PanelSizes;
+      // The agent keeps its width, but every editor opens with it closed: it opens when someone asks for it.
+      setSizes({ ...restored, agent: { ...restored.agent, collapsed: true } });
     } catch {
       setSizes(defaults());
     }

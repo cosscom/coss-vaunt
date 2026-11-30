@@ -3,12 +3,14 @@
 import { ContextMenu, ContextMenuTrigger } from "@coss/ui/components/context-menu";
 import { PROPERTY_KEYS } from "@coss/vaunt-engine/storyboard/property-specs";
 import { frameTolerance } from "@coss/vaunt-engine/storyboard/storyboard-edits";
+import type { VideoTrack } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import { projectDuration } from "@coss/vaunt-engine/storyboard/track-resolution";
 import type * as React from "react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ASSET_DRAG_TYPE, parseAssetDrag } from "../assets/asset-drag";
 import { mediaFilesFromDrop } from "../media/clipboard-media";
 import type { PlaybackClock } from "../player/playback-clock";
+import type { GenerationPlaceholder } from "../storyboard/generation-placeholders";
 import type { EditorState } from "../use-editor-state";
 import { AudioTracks } from "./audio/audio-tracks";
 import { NewVideoTrackRow } from "./new-video-track-row";
@@ -45,11 +47,17 @@ import { useTimelineGestures } from "./use-timeline-gestures";
 import { VideoTrackRow } from "./video-track-row";
 import { STUDIO_COPY } from "@/modules/studio-copy";
 
+const NO_SHIFTS: ReadonlyMap<string, number> = new Map();
+
 export type TimelineHandle = { zoom: (direction: "in" | "out" | "fit") => void };
 
 type TimelinePanelProps = {
   editor: EditorState;
   clock: PlaybackClock;
+  /** Scenes still generating, drawn where their clips will land. */
+  placeholders?: readonly GenerationPlaceholder[];
+  /** How much later to draw clips that make room for the placeholders, by id (see `generationLayout`). */
+  shifts?: ReadonlyMap<string, number>;
   /** The height the timeline needs to show all of itself (transport, ruler and every row), as it changes. */
   onContentHeight?: (height: number) => void;
   ref?: React.Ref<TimelineHandle>;
@@ -99,6 +107,8 @@ export function TimelinePanel({
   clock,
   ref,
   onContentHeight,
+  placeholders = [],
+  shifts = NO_SHIFTS,
 }: TimelinePanelProps): React.ReactElement {
   const { project, selection } = editor;
   const [pxPerSecond, setPxPerSecond] = useState(DEFAULT_PX_PER_SECOND);
@@ -124,7 +134,12 @@ export function TimelinePanel({
   const laneWidth = viewportWidth - headerWidth - CONTENT_PADDING_PX * 2;
   const visibleSeconds = Math.max(
     MIN_VISIBLE_SECONDS,
-    Math.ceil(projectDuration(view) + TAIL_SECONDS),
+    Math.ceil(
+      Math.max(
+        projectDuration(view) + Math.max(0, ...shifts.values()),
+        ...placeholders.map((p) => p.start + p.duration)
+      ) + TAIL_SECONDS
+    ),
     Math.floor(laneWidth / pxPerSecond)
   );
   const contentWidth = Math.max(
@@ -247,7 +262,17 @@ export function TimelinePanel({
     else if (asset?.kind === "video") editor.placeAssetAt(asset.clip, time, trackIndex);
     else void editor.importMediaAt(mediaFilesFromDrop(dataTransfer), time, trackIndex);
   };
-  const videoTracks = view.videoTracks.map((track, trackIndex) => ({ track, trackIndex })).reverse();
+  // Clips making room for a generating scene are drawn where they'll be once it lands; only the drawing moves.
+  const drawn = (track: VideoTrack): VideoTrack =>
+    shifts.size === 0 || !track.clips.some((clip) => shifts.has(clip.id))
+      ? track
+      : {
+          ...track,
+          clips: track.clips.map((clip) => ({ ...clip, start: clip.start + (shifts.get(clip.id) ?? 0) })),
+        };
+  const videoTracks = view.videoTracks
+    .map((track, trackIndex) => ({ track: drawn(track), trackIndex }))
+    .reverse();
 
   return (
     <section
@@ -334,7 +359,8 @@ export function TimelinePanel({
                   <VideoTrackRow
                     clock={clock}
                     contentWidth={contentWidth}
-                    emptyHint={!hasClips && trackIndex === 0}
+                    emptyHint={!hasClips && placeholders.length === 0 && trackIndex === 0}
+                    placeholders={placeholders.filter((placeholder) => placeholder.trackIndex === trackIndex)}
                     height={trackHeights.heightOf(track.id, VIDEO_TRACK_HEIGHT_PX)}
                     key={track.id}
                     onResetHeight={() => trackHeights.resetHeight(track.id)}

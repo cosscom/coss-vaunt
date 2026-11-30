@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { type EditorAction, GLOBAL_ACTIONS, matchShortcut } from "./editor-keymap";
 import { mediaFilesFromClipboard } from "./media/clipboard-media";
 import type { PlaybackClock } from "./player/playback-clock";
@@ -16,6 +16,16 @@ const WIDGET_TARGET =
 /** The storyboard canvas handles its own keys (arrows move nodes, Delete removes them); undo and redo stay global. */
 const STORYBOARD_TARGET = "[data-storyboard-canvas]";
 const STORYBOARD_PASSTHROUGH: EditorAction[] = ["undo", "redo"];
+/** The desktop app's View menu sends its items as this event, with the action as `detail`. */
+export const MENU_EVENT = "vaunt:menu";
+/** A menu item and its key both firing for one press. */
+const ECHO_MS = 200;
+const MENU_ACTIONS = new Set<EditorAction>([
+  "toggle-agent",
+  "toggle-storyboard",
+  "toggle-inspector",
+  "show-shortcuts",
+]);
 /** Copy and paste run from the clipboard events so the browser hands over pasted files. */
 const CLIPBOARD_ACTIONS: EditorAction[] = ["copy", "paste"];
 
@@ -40,14 +50,17 @@ export function useEditorShortcuts({
   timeline,
   onShowShortcuts,
   onToggleAgent,
+  onTogglePanel,
 }: {
   editor: EditorState;
   clock: PlaybackClock;
   timeline: React.RefObject<TimelineHandle | null>;
   onShowShortcuts: () => void;
   onToggleAgent: () => void;
+  onTogglePanel: (panel: "prompt" | "inspector") => void;
 }): void {
   const { project } = editor;
+  const lastRun = useRef<{ action: EditorAction | null; at: number }>({ action: null, at: 0 });
   /** Settings covers the editor, so ⌘Z and the rest must not reach the project behind it. */
   const settingsOpen = useSettings().isOpen;
 
@@ -85,10 +98,16 @@ export function useEditorShortcuts({
       "zoom-out": () => timeline.current?.zoom("out"),
       "zoom-to-fit": () => timeline.current?.zoom("fit"),
       "toggle-agent": onToggleAgent,
+      "toggle-storyboard": () => onTogglePanel("prompt"),
+      "toggle-inspector": () => onTogglePanel("inspector"),
       // Settings listens for ⌘, itself, on every page.
       "open-settings": () => undefined,
       "show-shortcuts": onShowShortcuts,
     };
+    // The desktop app's menu runs the same actions; if the page also saw the key, the second run is the echo.
+    const now = performance.now();
+    if (lastRun.current.action === action && now - lastRun.current.at < ECHO_MS) return;
+    lastRun.current = { action, at: now };
     handlers[action]();
   };
 
@@ -131,10 +150,16 @@ export function useEditorShortcuts({
       else return;
       event.preventDefault();
     };
+    const onMenu = (event: Event) => {
+      const action = (event as CustomEvent<unknown>).detail;
+      if (typeof action === "string" && MENU_ACTIONS.has(action as EditorAction)) run(action as EditorAction);
+    };
+    window.addEventListener(MENU_EVENT, onMenu);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("copy", onCopy);
     window.addEventListener("paste", onPaste);
     return () => {
+      window.removeEventListener(MENU_EVENT, onMenu);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("copy", onCopy);
       window.removeEventListener("paste", onPaste);

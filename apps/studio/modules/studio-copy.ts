@@ -191,6 +191,7 @@ export const STUDIO_COPY = {
     create: "Create project",
   },
   editor: {
+    staleProject: "This project changed in another window, so it reopened with the latest version",
     backToProjects: "Back to projects",
     projectName: "Project name",
     aspectRatio: "Aspect ratio",
@@ -292,6 +293,7 @@ export const STUDIO_COPY = {
       ],
       plan: "Plan with the agent",
       byHand: "or add a scene by hand",
+      drafting: "The agent is drafting your storyboard…",
       example: {
         intro: { title: "Introducing vaunt", words: "Introducing vaunt" },
         links: { title: "Open Links", notes: "Click Links in the sidebar" },
@@ -304,6 +306,8 @@ export const STUDIO_COPY = {
         `${scenes} ${scenes === 1 ? "scene" : "scenes"} · ${seconds}`,
       unavailable: "The agent isn’t available yet",
       generateFailed: "Couldn’t generate the board",
+      stop: "Stop generating",
+      stopFailed: "Couldn’t stop generating",
     },
     issues: {
       empty: "Add a scene to generate",
@@ -533,6 +537,8 @@ export const STUDIO_COPY = {
     noKeyframes: "No keyframes",
     laneLabel: (group: string, label: string) => `${group} · ${label}`,
     noClips: "Add a clip to start",
+    generating: "Generating…",
+    readyToLand: "Ready, after the scenes before it",
     newTrackDrop: "Drop media or drag a clip here for a new track",
     noAudio: "No audio yet",
     ruler: "Timeline ruler",
@@ -617,7 +623,7 @@ export const STUDIO_COPY = {
       Editing: "Editing",
       Keyframes: "Keyframes",
       Timeline: "Timeline",
-      Agent: "Agent",
+      View: "View",
       Help: "Help",
     },
   },
@@ -634,6 +640,7 @@ export const STUDIO_COPY = {
     stop: "Stop",
     thinking: "Thinking…",
     failed: "The agent didn't answer.",
+    unreachable: "Couldn't reach the studio. Check it's running, then send your message again.",
     removeContext: (label: string) => `Remove ${label} from context`,
     emptyTitle: "What should we make?",
     emptyDescription:
@@ -691,6 +698,7 @@ export const STUDIO_COPY = {
     undo: "Undo",
     undone: "Undone",
     generate: "Generate video",
+    stopGenerating: "Stop generating",
     replyLabel: "Reply",
     model: (label: string) => `Model: ${label}`,
     noProviders: "No provider connected",

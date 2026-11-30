@@ -286,6 +286,20 @@ export function installRecordingRuntime(config: RecordingPageConfig): void {
       channel.port1.onmessage = () => resolve();
       channel.port2.postMessage(null);
     });
+  /**
+   * The first element `selector` matches that is rendered, else the first match: apps often render the same
+   * link twice (a desktop nav and a hidden mobile one), and the viewer only ever sees the rendered one.
+   */
+  const shown = (selector: string): Element | null => {
+    const matches = Array.from(document.querySelectorAll(selector));
+    return (
+      matches.find(
+        (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden"
+      ) ??
+      matches[0] ??
+      null
+    );
+  };
   const inViewport = (rect: DOMRect) =>
     rect.width > 0 &&
     rect.height > 0 &&
@@ -346,14 +360,14 @@ export function installRecordingRuntime(config: RecordingPageConfig): void {
       await nextTask();
     },
     rectOf(selector) {
-      const element = document.querySelector(selector);
+      const element = shown(selector);
       if (!element) return null;
       const rect = element.getBoundingClientRect();
       if (!inViewport(rect)) return null;
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     },
     reveal(selector) {
-      const element = document.querySelector(selector);
+      const element = shown(selector);
       if (!element || inViewport(element.getBoundingClientRect())) return false;
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       return true;

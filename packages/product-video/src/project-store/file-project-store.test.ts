@@ -96,7 +96,7 @@ describe("createFileProjectStore", () => {
   it("refuses to save an invalid project", async () => {
     const store = createFileProjectStore(rootDir, { now });
     const project = await store.create("Launch");
-    const clip = { ...createRecordingClip({ name: "Long", route: "/home" }), duration: 9 };
+    const clip = { ...createRecordingClip({ name: "Long", route: "/home" }), duration: 61 };
     await expect(store.save(withClips(project, [clip]))).rejects.toThrow();
     expect((await store.get(project.id))?.videoTracks[0]?.clips).toEqual([]);
   });

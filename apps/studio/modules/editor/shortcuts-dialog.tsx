@@ -12,7 +12,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   "Editing",
   "Keyframes",
   "Timeline",
-  "Agent",
+  "View",
   "Help",
 ];
 
