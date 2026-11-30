@@ -173,7 +173,8 @@ export async function draftBoard({
   pages: readonly DiscoveredPage[];
   /** What the author told the AI about their app when they made the project. */
   appNotes?: string;
-  totalSeconds: number;
+  /** A length the author asked for; without one the video runs as long as its scenes need. */
+  totalSeconds?: number;
   board?: Board;
   planner?: BoardPlanner;
 }): Promise<DraftedBoard> {

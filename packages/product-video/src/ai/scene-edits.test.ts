@@ -84,7 +84,7 @@ describe("patchScene", () => {
     };
     expect(error({ route: "//evil.example" })).toContain("isn't a path in the app");
     expect(error({ effect: "nope" }, "hook")).toContain("isn't a text effect");
-    expect(error({ duration: 9 })).toContain("at most 8 s");
+    expect(error({ duration: 61 })).toContain("at most 60 s");
     expect(error({ words: "Hi" })).toBe(
       "“Ask” is a recording scene, which has no words. It takes title, notes, duration, route, startFrom."
     );

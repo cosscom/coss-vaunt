@@ -117,9 +117,9 @@ describe("board draft prompts", () => {
       effects: [{ id: "typewriter", description: "Types the words" }],
       totalSeconds: 20,
     });
-    expect(system).toContain("about 20 seconds");
+    expect(system).toContain("The author asked for 20 seconds");
     expect(system).toContain("Never add recordings to fill time");
-    expect(system).toContain("at most 8 seconds");
+    expect(system).toContain("at most 60 seconds");
     expect(system).toContain("- /projects (Projects · Projects · Acme), in the navigation");
     expect(system).toContain("- /projects/new (New project)\n");
     expect(system).toContain("<app-notes>\nBilling is off limits.\n</app-notes>");
@@ -154,6 +154,13 @@ describe("board draft prompts", () => {
   it("asks for the reasons behind the scenes", () => {
     expect(boardDraftSystemPrompt({ pages: [], effects: [], totalSeconds: 20 })).toContain(
       "Set the rationale"
+    );
+  });
+
+  it("sizes the story to its scenes unless the author gave a length", () => {
+    expect(boardDraftSystemPrompt({ pages: [], effects: [] })).toContain("as long as it needs and no longer");
+    expect(boardDraftSystemPrompt({ pages: [], effects: [], totalSeconds: 45 })).toContain(
+      "The author asked for 45 seconds"
     );
   });
 });

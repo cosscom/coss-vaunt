@@ -13,6 +13,7 @@ import { hasAssetDrag } from "../assets/asset-drag";
 import { CLOSE_UP_SECTION_ID } from "../inspector/drift-section";
 import type { MotionDrop } from "../motion/motion-drag";
 import type { PlaybackClock } from "../player/playback-clock";
+import type { GenerationPlaceholder } from "../storyboard/generation-placeholders";
 import { AddLaneMenu } from "./add-lane-menu";
 import { CloseUpLane } from "./close-up-lane";
 import { KeyframeLane } from "./keyframe-lane";
@@ -24,12 +25,15 @@ import { TimelineRow } from "./timeline-row";
 import { TrackLockToggle } from "./track-lock-toggle";
 import { TransitionBand } from "./transition-band";
 import { transitionRegions } from "./transition-regions";
+import { AgentStatusIndicator } from "@/modules/agent-ui/agent-status-indicator";
 import { STUDIO_COPY } from "@/modules/studio-copy";
 
 const copy = STUDIO_COPY.timeline;
 
 type VideoTrackRowProps = {
   track: VideoTrack;
+  /** Scenes generating onto this track, where their clips will land. */
+  placeholders?: readonly GenerationPlaceholder[];
   trackIndex: number;
   clock: PlaybackClock;
   contentWidth: number;
@@ -67,6 +71,46 @@ type VideoTrackRowProps = {
   onMotionDrop: (clipId: string, drop: MotionDrop) => void;
 };
 
+/** A scene still generating: where its clip will land, shimmering until it does. Not a clip, so not selectable. */
+function GeneratingPlaceholder({
+  placeholder,
+  left,
+  width,
+  compact,
+}: {
+  placeholder: GenerationPlaceholder;
+  left: number;
+  width: number;
+  compact: boolean;
+}): React.ReactElement {
+  return (
+    <div
+      className="pointer-events-none absolute inset-y-1.5"
+      data-testid="timeline-placeholder"
+      style={{ left, width }}>
+      <div
+        className={cn(
+          "flex size-full flex-col justify-between overflow-hidden rounded-md border border-dashed bg-muted/48 px-2 py-1.5",
+          compact && "justify-center py-0"
+        )}>
+        <span className="min-w-0 truncate font-medium text-muted-foreground text-xs leading-4">
+          {placeholder.title}
+        </span>
+        {compact ? null : placeholder.ready ? (
+          <span className="truncate text-[0.625rem] text-muted-foreground leading-3">{copy.readyToLand}</span>
+        ) : (
+          <AgentStatusIndicator
+            announce={false}
+            className="min-w-0 text-[0.625rem] leading-3"
+            label={copy.generating}
+            status="working"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Disabled buttons swallow pointer events, so the tooltip anchors on a wrapper that still says why. */
 function HeaderButton({
   label,
@@ -87,6 +131,7 @@ function HeaderButton({
 
 export function VideoTrackRow({
   track,
+  placeholders = [],
   trackIndex,
   clock,
   contentWidth,
@@ -224,6 +269,15 @@ export function VideoTrackRow({
               onSelect={() => onSelectClip(clip.id)}
               selected={selectedClipIds.has(clip.id)}
               width={Math.max(4, clip.duration * pxPerSecond)}
+            />
+          ))}
+          {placeholders.map((placeholder) => (
+            <GeneratingPlaceholder
+              compact={height < VIDEO_TRACK_HEIGHT_PX}
+              key={placeholder.nodeId}
+              left={toX(placeholder.start)}
+              placeholder={placeholder}
+              width={Math.max(4, placeholder.duration * pxPerSecond)}
             />
           ))}
         </div>

@@ -113,7 +113,8 @@ export function recordingClipForNode(
     clipId,
     startFrom,
     duration = node.duration,
-  }: { actions: Action[]; clipId?: string; startFrom?: string; duration?: number }
+    clockTime,
+  }: { actions: Action[]; clipId?: string; startFrom?: string; duration?: number; clockTime?: string }
 ): Clip {
   const clip = createRecordingClip({ name: node.title, route: node.route, duration });
   return clipSchema.parse({
@@ -125,6 +126,7 @@ export function recordingClipForNode(
       route: node.route,
       actions,
       startFrom: startFrom ? { clipId: startFrom } : undefined,
+      clockTime,
     },
   });
 }

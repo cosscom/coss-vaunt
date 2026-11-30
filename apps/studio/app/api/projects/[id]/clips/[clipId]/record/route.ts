@@ -7,6 +7,7 @@ import {
   startRecordingJob,
 } from "@coss/vaunt-engine/recording/recording-jobs";
 import { findClip, recordingStatus } from "@coss/vaunt-engine/recording/recording-status";
+import { EVENT_STREAM_HEADERS } from "@/modules/event-stream";
 import { STUDIO_ROOT, studioProjectStore } from "@/modules/projects/studio-project-store";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +92,6 @@ export async function GET(request: Request, { params }: RecordRouteContext): Pro
   request.signal.addEventListener("abort", () => unsubscribe?.());
 
   return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" },
+    headers: EVENT_STREAM_HEADERS,
   });
 }

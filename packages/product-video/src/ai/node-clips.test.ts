@@ -75,6 +75,7 @@ describe("recordingDuration", () => {
   it("lengthens the scene so the reply can be read, within the recording limit", () => {
     expect(recordingDuration(4, 2.2)).toBe(5);
     expect(recordingDuration(6, 2)).toBe(6);
-    expect(recordingDuration(4, 7)).toBe(8);
+    expect(recordingDuration(4, 7)).toBe(9.5);
+    expect(recordingDuration(50, 59)).toBe(60);
   });
 });

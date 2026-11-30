@@ -2,7 +2,8 @@ import { z } from "zod";
 import { TYPE_CHARACTERS_PER_SECOND } from "../recording/action-schedule";
 import { type Action, actionSchema } from "../storyboard/storyboard-schema";
 
-export const MAX_SCRIPT_ACTIONS = 20;
+/** Enough for a full-length take: a click, a few moves and a typed field every few seconds. */
+export const MAX_SCRIPT_ACTIONS = 60;
 
 /** What the exploring agent submits: timed actions on stable CSS selectors, saved as the clip's `source.actions`. */
 export const recordingScriptSchema = z.object({

@@ -14,10 +14,11 @@ use std::{
 };
 
 use tauri::{
+    menu::{IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu},
     utils::config::WindowEffectsConfig,
     webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse},
     window::{Effect, EffectState, EffectsBuilder},
-    AppHandle, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
 };
 
 const DEFAULT_URL: &str = "http://localhost:3102";
@@ -106,6 +107,63 @@ fn title_bar_script(glass: Glass) -> String {
         glass = glass.enabled,
         tint = glass.tint.round()
     )
+}
+
+/// The studio's items in the View menu: their id, label and shortcut. Panel ids are the editor's actions, sent to
+/// the page as a `vaunt:menu` event (`use-editor-shortcuts.ts`); the shortcuts match the editor's, so a panel can be
+/// brought back from the menu bar when its button is out of sight.
+const VIEW_ITEMS: &[(&str, &str, Option<&str>)] = &[
+    ("toggle-storyboard", "Show or Hide Storyboard", Some("CmdOrCtrl+Alt+1")),
+    ("toggle-inspector", "Show or Hide Inspector", Some("CmdOrCtrl+Alt+2")),
+    ("toggle-agent", "Show or Hide Agent", Some("CmdOrCtrl+L")),
+    ("show-shortcuts", "Keyboard Shortcuts", None),
+];
+const RELOAD: &str = "reload";
+
+/// The standard menus, with a Reload and the studio's panels at the top of View.
+fn studio_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    let reload = MenuItem::with_id(app, RELOAD, "Reload", true, Some("CmdOrCtrl+R"))?;
+    let panels = VIEW_ITEMS
+        .iter()
+        .map(|(id, label, shortcut)| MenuItem::with_id(app, *id, *label, true, *shortcut))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let separators = [PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?];
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&reload, &separators[0]];
+    items.extend(panels.iter().map(|item| item as &dyn IsMenuItem<Wry>));
+    items.push(&separators[1]);
+
+    let view = menu.items()?.into_iter().find_map(|item| match item {
+        MenuItemKind::Submenu(submenu) if submenu.text().ok().as_deref() == Some("View") => Some(submenu),
+        _ => None,
+    });
+    match view {
+        Some(view) => view.insert_items(&items, 0)?,
+        None => menu.append(&Submenu::with_items(app, "View", true, &items)?)?,
+    }
+    Ok(menu)
+}
+
+/// Runs a View menu item in the focused studio window.
+fn on_menu(app: &AppHandle, event: MenuEvent) {
+    let id = event.id().as_ref();
+    let Some(window) = app
+        .webview_windows()
+        .into_values()
+        .find(|window| window.is_focused().unwrap_or(false))
+    else {
+        return;
+    };
+    let script = if id == RELOAD {
+        "location.reload()".to_string()
+    } else if VIEW_ITEMS.iter().any(|(item, _, _)| *item == id) {
+        format!("window.dispatchEvent(new CustomEvent('vaunt:menu', {{ detail: '{id}' }}))")
+    } else {
+        return;
+    };
+    if let Err(error) = window.eval(&script) {
+        eprintln!("vaunt-window: couldn't run {id}: {error}");
+    }
 }
 
 /// Each window needs a unique label; `window.open` makes more than the first.
@@ -226,6 +284,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![set_glass])
+        .menu(studio_menu)
+        .on_menu_event(on_menu)
         .setup(move |app| {
             studio_window(app.handle(), url.clone(), None)?;
             Ok(())

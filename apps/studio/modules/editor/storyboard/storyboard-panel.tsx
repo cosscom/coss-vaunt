@@ -102,8 +102,10 @@ export function StoryboardPanel({
   files,
   onAssetsChanged,
   onPlanWithAgent,
+  agentBusy = false,
 }: {
   projectId: string;
+  agentBusy?: boolean;
   actions: StoryboardActions;
   generation: BoardGeneration;
   /** Imported video and images, for media scenes. */
@@ -152,6 +154,7 @@ export function StoryboardPanel({
             onToggleFullScreen={() => setFullScreen(true)}
           />
         }
+        drafting={agentBusy}
         onAddScene={(kind) => actions.add(kind)}
         onPlanWithAgent={onPlanWithAgent}
       />
@@ -170,16 +173,22 @@ export function StoryboardPanel({
       <SceneDetails {...details} />
       <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t bg-background p-3">
         <div className="flex gap-2">
-          <Button
-            className="min-w-0 flex-1"
-            disabled={issues.length > 0}
-            loading={generation.running}
-            onClick={() => void generation.generate(actions.board)}>
-            {copy.prompt.generate}
-            <span className="font-normal tabular-nums opacity-64">
-              {copy.prompt.summary(scenes, copy.seconds(totalSeconds))}
-            </span>
-          </Button>
+          {generation.running ? (
+            <Button className="min-w-0 flex-1" onClick={() => void generation.stop()} variant="secondary">
+              <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-current" />
+              {copy.prompt.stop}
+            </Button>
+          ) : (
+            <Button
+              className="min-w-0 flex-1"
+              disabled={issues.length > 0}
+              onClick={() => void generation.generate(actions.board)}>
+              {copy.prompt.generate}
+              <span className="font-normal tabular-nums opacity-64">
+                {copy.prompt.summary(scenes, copy.seconds(totalSeconds))}
+              </span>
+            </Button>
+          )}
           <Tooltip>
             <TooltipTrigger
               render={

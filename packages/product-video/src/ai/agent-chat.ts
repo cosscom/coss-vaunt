@@ -146,14 +146,21 @@ export function agentTools(
         "Use the author's words for the request, with anything they told you in the conversation.",
       inputSchema: z.object({
         request: z.string().min(1).max(4000),
-        totalSeconds: z.number().min(5).max(180),
+        totalSeconds: z
+          .number()
+          .min(5)
+          .max(180)
+          .optional()
+          .describe(
+            "Only when the author asked for a length; otherwise the video runs as long as its scenes need."
+          ),
       }),
       execute: async ({ request, totalSeconds }) => {
         emit({ type: "status", label: "Drafting the storyboard…" });
         try {
           const { board: planned, rationale } = await draft({
             prompt: request,
-            totalSeconds,
+            ...(totalSeconds === undefined ? {} : { totalSeconds }),
             ...(current.nodes.length > 0 ? { board: current } : {}),
           });
           const drafted = layoutBoard({ ...planned, brief: request });

@@ -73,7 +73,7 @@ describe("agentSystemPrompt", () => {
   it("carries the director skill, its catalogues and the project", () => {
     const prompt = agentSystemPrompt("Project “Launch”, 16:9");
     expect(prompt).toContain("# Video director");
-    expect(prompt).toContain("How long should your video be from start to finish?");
+    expect(prompt).toContain("Don't ask how long the video should be");
     expect(prompt).toContain("## Text effects");
     expect(prompt).toContain("`crossfade`");
     expect(prompt).toContain("<project>\nProject “Launch”, 16:9\n</project>");
@@ -137,8 +137,8 @@ describe("agentTools", () => {
     const links = board.nodes[1];
     if (!links) throw new Error("no links");
     const { events, call } = run(board, async () => DRAFT);
-    expect(await call("setSceneDuration", { sceneId: links.id, seconds: 20 })).toMatchObject({
-      failed: expect.stringContaining("at most 8 s"),
+    expect(await call("setSceneDuration", { sceneId: links.id, seconds: 61 })).toMatchObject({
+      failed: expect.stringContaining("at most 60 s"),
     });
     expect(await call("editScene", { sceneId: "nope", patch: { title: "x" } })).toEqual({
       failed: "There's no scene with id nope.",

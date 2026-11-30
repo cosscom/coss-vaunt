@@ -112,3 +112,22 @@ export function generatingScenes(statuses: Record<string, NodeGeneration>): Read
       .map(([nodeId]) => nodeId)
   );
 }
+
+/**
+ * The finished scenes whose clips can land now, in story order: each one once every scene before it has landed
+ * or failed. Scenes finish in any order, but the timeline places a clip after the one before it, so a scene that
+ * landed first would lose its transition in. `finished` holds a scene's clips, or null when it has none to land.
+ */
+export function scenesToLand(
+  order: readonly string[],
+  finished: ReadonlyMap<string, readonly Clip[] | null>,
+  landed: ReadonlySet<string>
+): string[] {
+  const ready: string[] = [];
+  for (const nodeId of order) {
+    if (landed.has(nodeId)) continue;
+    if (!finished.has(nodeId)) break;
+    if (finished.get(nodeId)) ready.push(nodeId);
+  }
+  return ready;
+}

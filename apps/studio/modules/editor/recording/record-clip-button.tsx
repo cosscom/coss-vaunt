@@ -9,7 +9,7 @@ import type { RecordingStreamEvent } from "@coss/vaunt-engine/recording/recordin
 import type { Clip, Project } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { saveProjectInOrder } from "../project-save-queue";
+import { useProjectSaver } from "../project-save-queue";
 import { RECORDING_COPY as copy } from "./recording-copy";
 import { announceRecordingFinished } from "./recording-finished";
 import {
@@ -30,6 +30,7 @@ function recordUrl(projectId: string, clipId: string): string {
 
 /** Records the clip from the inspector's Source section and shows whether its current version is recorded. */
 export function RecordClipButton({ project, clip }: RecordClipButtonProps): React.ReactElement | null {
+  const saveProject = useProjectSaver();
   const [state, setState] = useState<RecordingViewState>({ kind: "checking" });
   const source = useRef<EventSource | null>(null);
   const url = recordUrl(project.id, clip.id);
@@ -75,7 +76,7 @@ export function RecordClipButton({ project, clip }: RecordClipButtonProps): Reac
 
   const record = async () => {
     setState(recordingStarted());
-    const response = await saveProjectInOrder(project)
+    const response = await saveProject(project)
       .then(() =>
         fetch(url, {
           method: "POST",

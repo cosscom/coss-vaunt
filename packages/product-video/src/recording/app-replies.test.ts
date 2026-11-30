@@ -114,6 +114,19 @@ describe("saved replies", () => {
     await writeAppReply(dir, reply);
     expect(await readAppReplies(dir)).toEqual([reply]);
   });
+
+  it("doesn't load a saved reply that only ends, so the app is asked again", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "app-replies-"));
+    await writeAppReply(dir, {
+      key: replyKey("/api/ai/chat", ["hi"]),
+      messages: ["hi"],
+      status: 200,
+      headers: {},
+      chunks: [{ atMs: 5954, text: "data: [DONE]\n\n" }],
+      capturedAt: "2026-11-30T20:26:33.591Z",
+    });
+    expect(await readAppReplies(dir)).toEqual([]);
+  });
 });
 
 describe("createReplyRecorder", () => {
@@ -190,7 +203,18 @@ describe("createReplyRecorder", () => {
     await empty.recorder.onEvent({ type: "start", key: "k", messages: ["hi"] });
     await empty.recorder.onEvent({ type: "response", key: "k", status: 200, headers: {} });
     await empty.recorder.onEvent({ type: "end", key: "k" });
-    expect(empty.recorder.failure()).toBe('The app couldn\'t answer "hi": the reply was empty');
+    expect(empty.recorder.failure()).toBe(
+      "The app couldn't answer \"hi\": the reply was empty, so it wasn't saved; rehearsing again asks the app again"
+    );
+
+    // An event stream that only ends: what an app sends when its model call fails.
+    const silent = setup();
+    await silent.recorder.onEvent({ type: "start", key: "k", messages: ["hi"] });
+    await silent.recorder.onEvent({ type: "response", key: "k", status: 200, headers: {} });
+    await silent.recorder.onEvent({ type: "chunk", key: "k", text: "data: [DONE]\n\n" });
+    await silent.recorder.onEvent({ type: "end", key: "k" });
+    expect(silent.recorder.failure()).toContain("the reply was empty");
+    expect(silent.delivered).toEqual([]);
 
     const dropped = setup();
     await dropped.recorder.onEvent({ type: "start", key: "k", messages: ["hi"] });

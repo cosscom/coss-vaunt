@@ -3,6 +3,7 @@ import type { ExportEvent } from "@coss/vaunt-engine/export/export-events";
 import { cancelExportJob, followExportJob, startExportJob } from "@coss/vaunt-engine/export/export-jobs";
 import { exportFileName, exportSettingsSchema } from "@coss/vaunt-engine/export/export-settings";
 import { unrecordedClips } from "@coss/vaunt-engine/recording/recording-status";
+import { EVENT_STREAM_HEADERS } from "@/modules/event-stream";
 import { STUDIO_ROOT, studioProjectStore } from "@/modules/projects/studio-project-store";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,7 @@ export async function GET(_request: Request, { params }: ExportsRouteContext): P
     },
   });
   return new Response(stream, {
-    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" },
+    headers: EVENT_STREAM_HEADERS,
   });
 }
 

@@ -18,6 +18,7 @@ import {
 import type { PreviousScene } from "./recording-explorer-prompt";
 import type { RecordingScript } from "./recording-script";
 import type { SubmitLoopUsage } from "./submit-tool-loop";
+import { NoSubmissionError } from "./submit-tool-loop";
 
 type NodeOf<Kind extends BoardNode["kind"]> = Extract<BoardNode, { kind: Kind }>;
 
@@ -56,12 +57,32 @@ const PHASE_MESSAGES: Record<string, string> = {
   proxy: "Making preview frames",
 };
 
+/** Recordings each run a browser taking full-size screenshots and an exploring agent, so only a few at once. */
+export const MAX_RECORDINGS_AT_ONCE = 2;
+
+/** Runs at most `limit` tasks at a time, in the order they ask. */
+function taskLimit(limit: number) {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (running >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    running++;
+    try {
+      return await task();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  };
+}
+
 const nodeClips = (project: Project, nodeId: string) =>
   project.videoTracks.flatMap((track) => track.clips.filter((clip) => clip.storyboardNodeId === nodeId));
 
 /**
- * Turns board nodes into clips in story order: text and media directly, recordings by exploring the route and
- * recording the script. Later nodes see earlier ones' new clips, so "start from previous" continues this run's take.
+ * Turns board nodes into clips, all at once: text and media directly, recordings by exploring the route and
+ * recording the script, a few at a time. A recording that starts from the previous one waits for it, so it
+ * continues this run's take. Nodes finish in any order; each one's clips come with its "done" event.
  */
 export async function generateBoard({
   project,
@@ -82,7 +103,16 @@ export async function generateBoard({
 
   let working: Project = { ...project, storyboard: board };
   const regenerated = new Set<string>();
-  for (const node of targets) {
+  const recordingSlot = taskLimit(MAX_RECORDINGS_AT_ONCE);
+  const finished = new Map<string, Promise<void>>();
+  const generateNode = async (node: BoardNode) => {
+    if (node.kind === "recording" && node.startFrom === "previous") {
+      const before = order
+        .slice(0, order.indexOf(node))
+        .filter((candidate) => candidate.kind === "recording");
+      const previousId = before.at(-1)?.id;
+      if (previousId) await finished.get(previousId);
+    }
     const existingId = nodeClips(working, node.id)[0]?.id;
     try {
       let clips: Clip[];
@@ -97,16 +127,27 @@ export async function generateBoard({
         if (!deps.mediaClip) throw new NodeGenerationError("Media isn't available here");
         clips = [await deps.mediaClip(node, existingId)];
       } else {
-        clips = [await generateRecording({ node, order, working, existingId, emit, deps })];
+        clips = [
+          await recordingSlot(() => generateRecording({ node, order, working, existingId, emit, deps })),
+        ];
       }
       working = applyGeneratedClips(working, node.id, clips, board);
       for (const clip of clips) if (clip.source.kind === "recording") regenerated.add(clip.id);
       emit({ nodeId: node.id, status: "done", clips });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      // A model that stops without a script usually says why (the page already shows what the scene asks for).
+      const message =
+        error instanceof NoSubmissionError && error.reply
+          ? error.reply
+          : error instanceof Error
+            ? error.message
+            : String(error);
       emit({ nodeId: node.id, status: "failed", message });
     }
-  }
+  };
+  // In story order, so a continuing recording finds the promise of the one before it.
+  for (const node of targets) finished.set(node.id, generateNode(node));
+  await Promise.all(finished.values());
   await rerecordFollowers({ order, targets, working, regenerated, emit, deps });
   emit({ done: true });
 }
@@ -201,8 +242,10 @@ async function generateRecording({
 
   emit({ nodeId: node.id, status: "exploring", message: `Exploring ${node.route}` });
   const clipId = existingId ?? crypto.randomUUID();
+  // The agent explores on the real clock, so the take starts at the minute it began: the same day, the same data.
+  const clockTime = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
   const clipFor = (actions: Action[], duration?: number) =>
-    recordingClipForNode(node, { actions, clipId, startFrom, duration });
+    recordingClipForNode(node, { actions, clipId, startFrom, duration, clockTime });
   // The accepted script is the last one rehearsed without errors.
   let replyEndsAt: number | null = null;
   const exploreStarted = Date.now();

@@ -74,6 +74,8 @@ type AgentComposerFrameProps = {
 type AgentComposerInputProps = {
   children: ReactNode;
   className?: string;
+  /** Wraps the input under a header, without the header, e.g. in a border effect. */
+  wrapInput?: (input: React.ReactElement) => ReactNode;
   withFooter?: boolean;
   withHeader?: boolean;
 };
@@ -123,6 +125,7 @@ type AgentComposerProps = Omit<AgentComposerRootProps, "onValueChange"> & {
   textareaClassName?: string;
   trailingActions?: ReactNode;
   trailingActionsClassName?: string;
+  wrapInput?: AgentComposerInputProps["wrapInput"];
 } & (
     | { input?: undefined; onValueChange: (value: string) => void }
     | { input: ReactNode; onValueChange?: (value: string) => void }
@@ -262,8 +265,9 @@ export function AgentComposerInput({
   className,
   withFooter,
   withHeader,
+  wrapInput,
   children,
-}: AgentComposerInputProps): React.ReactElement {
+}: AgentComposerInputProps): React.ReactNode {
   const {
     composerProps,
     layout,
@@ -310,17 +314,22 @@ export function AgentComposerInput({
     return input;
   }
 
-  return (
-    <div className="relative z-10 rounded-lg" data-slot="agent-composer-input-shell" {...glowHandlers}>
+  // The shell takes the composer's radius, so an effect wrapping it follows the input's border.
+  const shell = (
+    <div
+      className="relative z-10 rounded-[var(--agent-composer-radius,var(--radius-lg))]"
+      data-slot="agent-composer-input-shell"
+      {...glowHandlers}>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-lg bg-popover"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] bg-popover"
         data-slot="agent-composer-input-shield"
       />
       {input}
       <PointerGlowOverlay isLit={glowEnabled && glow.isLit} />
     </div>
   );
+  return wrapInput ? wrapInput(shell) : shell;
 }
 
 export function AgentComposerTextarea({ className }: AgentComposerTextareaProps): React.ReactElement {
@@ -569,6 +578,7 @@ export function AgentComposer({
   trailingActions,
   trailingActionsClassName,
   value,
+  wrapInput,
 }: AgentComposerProps): React.ReactElement {
   const isHeaderOpen = headerOpen ?? header != null;
 
@@ -607,7 +617,8 @@ export function AgentComposer({
         <AgentComposerInput
           className={inputGroupClassName}
           withFooter={Boolean(footer)}
-          withHeader={header != null}>
+          withHeader={header != null}
+          wrapInput={wrapInput}>
           {input ?? <AgentComposerTextarea className={textareaClassName} />}
           <AgentComposerActions className={actionRowClassName}>
             <AgentComposerLeading className={leadingActionsClassName}>

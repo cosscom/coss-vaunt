@@ -30,16 +30,23 @@ export type EditorAction =
   | "zoom-out"
   | "zoom-to-fit"
   | "toggle-agent"
+  | "toggle-storyboard"
+  | "toggle-inspector"
   | "open-settings"
   | "show-shortcuts";
 
-export type ShortcutGroup = "Playback" | "Editing" | "Keyframes" | "Timeline" | "Agent" | "Help";
+export type ShortcutGroup = "Playback" | "Editing" | "Keyframes" | "Timeline" | "View" | "Help";
 
 /**
- * Window-level shortcuts that work while typing too, so ⌘L can close the agent from its own composer. ⌘, is
- * listed for the shortcuts list, but Settings opens it on every page (settings-provider.tsx).
+ * Window-level shortcuts that work while typing too, so ⌘L can close the agent from its own composer, and a panel
+ * can always be brought back. ⌘, is listed for the shortcuts list, but Settings opens it on every page
+ * (settings-provider.tsx).
  */
-export const GLOBAL_ACTIONS: readonly EditorAction[] = ["toggle-agent"];
+export const GLOBAL_ACTIONS: readonly EditorAction[] = [
+  "toggle-agent",
+  "toggle-storyboard",
+  "toggle-inspector",
+];
 
 type Binding = { action: EditorAction; label: string; group: ShortcutGroup; combos: KeyCombo[] };
 
@@ -118,9 +125,21 @@ export const KEYMAP: Binding[] = [
   { action: "zoom-out", label: "Zoom out", group: "Timeline", combos: [{ key: "-" }] },
   { action: "zoom-to-fit", label: "Zoom to fit", group: "Timeline", combos: [{ code: "KeyZ", shift: true }] },
   {
+    action: "toggle-storyboard",
+    label: "Show or hide the storyboard",
+    group: "View",
+    combos: [{ code: "Digit1", mod: true, alt: true }],
+  },
+  {
+    action: "toggle-inspector",
+    label: "Show or hide the inspector",
+    group: "View",
+    combos: [{ code: "Digit2", mod: true, alt: true }],
+  },
+  {
     action: "toggle-agent",
     label: "Show or hide the agent",
-    group: "Agent",
+    group: "View",
     combos: [{ code: "KeyL", mod: true }],
   },
   { action: "open-settings", label: "Settings", group: "Help", combos: [{ key: ",", mod: true }] },
@@ -156,7 +175,9 @@ const KEY_LABELS: Record<string, string> = {
 
 /** Key caps for one combo, e.g. `["⌘", "⇧", "Z"]`. */
 export function comboKeys(combo: KeyCombo, mac: boolean): string[] {
-  const key = combo.code ? combo.code.replace(/^Key/, "") : (KEY_LABELS[combo.key ?? ""] ?? combo.key ?? "");
+  const key = combo.code
+    ? combo.code.replace(/^(Key|Digit)/, "")
+    : (KEY_LABELS[combo.key ?? ""] ?? combo.key ?? "");
   return [
     ...(combo.mod ? [mac ? "⌘" : "Ctrl"] : []),
     ...(combo.alt ? [mac ? "⌥" : "Alt"] : []),

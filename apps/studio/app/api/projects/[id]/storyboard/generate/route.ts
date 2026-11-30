@@ -1,6 +1,10 @@
 import path from "node:path";
 import { generateBoardRequestSchema } from "@coss/vaunt-engine/ai/generation-events";
-import { latestGenerationJob, startGenerationJob } from "@coss/vaunt-engine/ai/generation-jobs";
+import {
+  latestGenerationJob,
+  startGenerationJob,
+  stopGenerationJob,
+} from "@coss/vaunt-engine/ai/generation-jobs";
 import { STUDIO_ROOT, studioProjectStore } from "@/modules/projects/studio-project-store";
 
 export const dynamic = "force-dynamic";
@@ -31,4 +35,11 @@ export async function POST(request: Request, { params }: GenerateRouteContext): 
   });
   if (!job) return Response.json({ error: "This project is already generating" }, { status: 409 });
   return Response.json(job, { status: 202 });
+}
+
+/** Stops the project's running generation; scenes that already finished keep their clips. */
+export async function DELETE(_request: Request, { params }: GenerateRouteContext): Promise<Response> {
+  const { id } = await params;
+  if (!stopGenerationJob(id)) return Response.json({ error: "Nothing is generating" }, { status: 404 });
+  return new Response(null, { status: 204 });
 }

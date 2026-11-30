@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { engineCliCommand } from "../engine-cli";
 import {
@@ -13,7 +13,11 @@ type Job = {
   events: GenerationEvent[];
   listeners: Set<(event: GenerationEvent) => void>;
   finished: boolean;
+  child: ChildProcess;
+  emit: (event: GenerationEvent) => void;
 };
+
+export const STOPPED_MESSAGE = "Stopped";
 
 /** Lives on globalThis so a dev-server module reload doesn't lose track of a running generation. */
 const registry = globalThis as { __studioGenerationJobs?: Map<string, Job> };
@@ -35,20 +39,21 @@ export function startGenerationJob({
   for (const job of jobs.values()) if (job.projectId === projectId && !job.finished) return null;
 
   const jobId = crypto.randomUUID();
-  const job: Job = { projectId, events: [], listeners: new Set(), finished: false };
-  jobs.set(jobId, job);
+  const cli = engineCliCommand(repoRoot, "generate");
+  // Its own process group, so stopping it also stops the browsers and recorders it started.
+  const child = spawn(cli.command, [...cli.args, projectId, "--root", studioRoot], {
+    cwd: repoRoot,
+    stdio: ["pipe", "pipe", "pipe"],
+    detached: true,
+  });
   const emit = (event: GenerationEvent) => {
     if (job.finished) return;
     job.events.push(event);
     if (isGenerationEnd(event)) job.finished = true;
     for (const listener of job.listeners) listener(event);
   };
-
-  const cli = engineCliCommand(repoRoot, "generate");
-  const child = spawn(cli.command, [...cli.args, projectId, "--root", studioRoot], {
-    cwd: repoRoot,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const job: Job = { projectId, events: [], listeners: new Set(), finished: false, child, emit };
+  jobs.set(jobId, job);
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => {
     stderr = (stderr + chunk.toString()).slice(-2000);
@@ -85,4 +90,37 @@ export function followGenerationJob(
   if (job.finished) return () => undefined;
   job.listeners.add(listener);
   return () => job.listeners.delete(listener);
+}
+
+/** The nodes a job queued that haven't finished or failed yet. */
+function unfinishedNodes(events: readonly GenerationEvent[]): string[] {
+  const open = new Set<string>();
+  for (const event of events) {
+    if (isGenerationEnd(event)) continue;
+    if (event.status === "done" || event.status === "failed") open.delete(event.nodeId);
+    else open.add(event.nodeId);
+  }
+  return [...open];
+}
+
+/**
+ * Stops the project's running generation: its unfinished scenes fail as stopped and the job ends, then the
+ * generator and everything it started are stopped. Clips that already finished stay. False when none is running.
+ */
+export function stopGenerationJob(projectId: string): boolean {
+  const job = [...jobs.values()].find(
+    (candidate) => candidate.projectId === projectId && !candidate.finished
+  );
+  if (!job) return false;
+  for (const nodeId of unfinishedNodes(job.events)) {
+    job.emit({ nodeId, status: "failed", message: STOPPED_MESSAGE });
+  }
+  job.emit({ done: true });
+  const { pid } = job.child;
+  try {
+    if (pid !== undefined) process.kill(-pid, "SIGTERM");
+  } catch {
+    job.child.kill("SIGTERM");
+  }
+  return true;
 }
