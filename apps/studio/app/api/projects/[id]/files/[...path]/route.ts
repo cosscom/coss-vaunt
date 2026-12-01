@@ -2,6 +2,10 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { beatsFilePath } from "@coss/vaunt-engine/audio/beat-analysis";
+import { ensureBeatGrid } from "@coss/vaunt-engine/audio/beat-grid-file";
+import { ensureSoundEffectFile } from "@coss/vaunt-engine/audio/sound-effect-files";
+import { SOUND_EFFECTS_FOLDER } from "@coss/vaunt-engine/audio/sound-effect-library";
 import { isProjectId } from "@coss/vaunt-engine/project-store/file-project-store";
 import { ensureRecordingTake } from "@coss/vaunt-engine/recording/link-recording-take";
 import { RECORDING_MANIFEST_FILE } from "@coss/vaunt-engine/recording/recording-manifest";
@@ -9,6 +13,8 @@ import { parseByteRange } from "@/modules/editor/player/byte-range";
 import { STUDIO_ROOT } from "@/modules/projects/studio-project-store";
 
 export const dynamic = "force-dynamic";
+
+const BEATS_SUFFIX = beatsFilePath("");
 
 const CONTENT_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -53,6 +59,17 @@ export async function GET(request: Request, { params }: FileRouteContext): Promi
   const [folder, clipId, captureHash, name] = segments;
   if (folder === "recordings" && name === RECORDING_MANIFEST_FILE && clipId && captureHash) {
     await ensureRecordingTake({ projectDir: path.join(STUDIO_ROOT, id), clipId, captureHash });
+  }
+  // Built-in sound effects are synthesised into the project the first time playback or export asks.
+  if (folder === SOUND_EFFECTS_FOLDER && segments.length === 2) {
+    await ensureSoundEffectFile(path.join(STUDIO_ROOT, id), segments.join("/")).catch(() => false);
+  }
+  // A music file's beat grid is analysed the first time it's asked for (files imported before beat sync).
+  const beatsOf = segments.at(-1)?.endsWith(BEATS_SUFFIX)
+    ? segments.join("/").slice(0, -BEATS_SUFFIX.length)
+    : null;
+  if (folder === "imports" && beatsOf) {
+    await ensureBeatGrid({ projectDir: path.join(STUDIO_ROOT, id), file: beatsOf });
   }
   const info = await stat(file).catch(() => null);
   if (!info) return notFound();

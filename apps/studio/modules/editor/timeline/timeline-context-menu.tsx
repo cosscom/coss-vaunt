@@ -12,6 +12,7 @@ import {
   ContextMenuSubPopup,
   ContextMenuSubTrigger,
 } from "@coss/ui/components/context-menu";
+import { hasAutoSoundEffects, refreshSoundEffects } from "@coss/vaunt-engine/audio/sound-effect-plan";
 import { PROPERTY_SPECS, type PropertyKey } from "@coss/vaunt-engine/storyboard/property-specs";
 import {
   clipLocalTime,
@@ -356,6 +357,16 @@ function TrackItems({
   );
 }
 
+/** Places clicks, key ticks and whooshes from the picture, or redoes them after edits; one undo step. */
+function SoundEffectsItem({ editor }: { editor: EditorState }): React.ReactElement {
+  return (
+    <ContextMenuItem
+      onClick={() => editor.edit((current) => refreshSoundEffects(current, copy.soundEffectsTrack))}>
+      {hasAutoSoundEffects(editor.project) ? copy.refreshSoundEffects : copy.addSoundEffects}
+    </ContextMenuItem>
+  );
+}
+
 function AudioLaneItems({
   editor,
   trackIndex,
@@ -373,6 +384,7 @@ function AudioLaneItems({
           <ContextMenuItem disabled>{copy.importAudio}</ContextMenuItem>
         </ContextMenuSubPopup>
       </ContextMenuSub>
+      <SoundEffectsItem editor={editor} />
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => editor.setAudioTrackLocked(trackIndex, !track.locked)}>
         {track.locked ? copy.unlockTrack : copy.lockTrack}
@@ -480,6 +492,7 @@ export function TimelineContextMenu({
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem onClick={editor.addTrack}>{copy.addTrack}</ContextMenuItem>
+          <SoundEffectsItem editor={editor} />
         </>
       ) : null}
     </ContextMenuPopup>

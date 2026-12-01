@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   activeModel,
   activeModelLabel,
+  activeOperatorModel,
   choiceValue,
   isHttpUrl,
   keyUpdate,
   modelGroups,
+  operatorModels,
   parseChoice,
 } from "./ai-connections";
 
@@ -25,6 +27,8 @@ const view: AiSettingsView = {
   provider: "anthropic",
   model: "",
   defaultModel: "claude-opus-5-5",
+  operatorModel: "",
+  defaultOperatorModel: "claude-haiku-5-5",
   connections: { ...none, anthropic: { source: "saved", hint: "…abcd" }, groq: { source: "env", hint: "" } },
   baseUrl: "",
   file: "/home/demo/.config/coss-vaunt/settings.json",
@@ -44,6 +48,7 @@ describe("modelGroups", () => {
       provider: "compatible",
       model: "llama3.2",
       defaultModel: "",
+      defaultOperatorModel: "llama3.2",
       connections: { ...none, compatible: { source: "saved", hint: "" } },
       baseUrl: "http://localhost:11434/v1",
     };
@@ -55,6 +60,27 @@ describe("modelGroups", () => {
     ).toEqual(["qwen3", "llama3.2"]);
     const typed = modelGroups({ ...view, model: "claude-opus-5-5-20261101" })[0]?.models;
     expect(typed?.at(-1)).toEqual({ id: "claude-opus-5-5-20261101", label: "claude-opus-5-5-20261101" });
+  });
+});
+
+describe("operatorModels", () => {
+  it("lists the chosen provider's models only, plus models in use that aren't listed", () => {
+    expect(operatorModels(view).map((model) => model.id)).toEqual([
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-2",
+    ]);
+    expect(operatorModels({ ...view, operatorModel: "claude-x" }).at(-1)).toEqual({
+      id: "claude-x",
+      label: "claude-x",
+    });
+    expect(operatorModels({ ...view, connections: none })).toEqual([]);
+  });
+
+  it("uses the saved operator model, else its default", () => {
+    expect(activeOperatorModel(view)).toBe("claude-haiku-5-5");
+    expect(activeOperatorModel({ ...view, operatorModel: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
   });
 });
 

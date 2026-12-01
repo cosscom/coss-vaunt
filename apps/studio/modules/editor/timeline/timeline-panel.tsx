@@ -29,6 +29,7 @@ import {
   clampPxPerSecond,
   DEFAULT_PX_PER_SECOND,
   fitPxPerSecond,
+  pinchZoomFactor,
   wheelZoomFactor,
   zoomAroundPointer,
   zoomTimeline,
@@ -163,6 +164,8 @@ export function TimelinePanel({
     pendingScroll.current = next.scrollLeft;
     setPxPerSecond(next.pxPerSecond);
   };
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
 
   useLayoutEffect(() => {
     if (pendingScroll.current === null || !scrollRef.current) return;
@@ -174,30 +177,60 @@ export function TimelinePanel({
     const scroller = scrollRef.current;
     if (!scroller) return;
     let gestureScale = 1;
+    let pinching = false;
+    // Zoom lands once a frame: a pinch sends several events a frame, and each one re-rendering the
+    // timeline makes the zoom jitter.
+    let factor = 1;
+    let clientX = 0;
+    let frame = 0;
+    const queueZoom = (x: number, by: number) => {
+      factor *= by;
+      clientX = x;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const by = factor;
+        factor = 1;
+        if (by !== 1) zoomAtRef.current(clientX, by);
+      });
+    };
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      zoomAt(event.clientX, wheelZoomFactor(event.deltaY));
+      // WebKit reports a trackpad pinch as gesture events and, on some versions, as ⌃-wheel too.
+      // Counting both doubled the zoom.
+      if (pinching && event.ctrlKey) return;
+      queueZoom(event.clientX, wheelZoomFactor(event.deltaY));
     };
     const onGestureStart = (event: Event) => {
       event.preventDefault();
+      pinching = true;
       gestureScale = 1;
     };
     const onGestureChange = (event: Event) => {
       const gesture = event as SafariGestureEvent;
       event.preventDefault();
-      zoomAt(gesture.clientX, gesture.scale / gestureScale);
+      queueZoom(gesture.clientX, pinchZoomFactor(gesture.scale / gestureScale));
       gestureScale = gesture.scale;
+    };
+    const onGestureEnd = (event: Event) => {
+      event.preventDefault();
+      pinching = false;
     };
     scroller.addEventListener("wheel", onWheel, { passive: false });
     scroller.addEventListener("gesturestart", onGestureStart);
     scroller.addEventListener("gesturechange", onGestureChange);
+    scroller.addEventListener("gestureend", onGestureEnd);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       scroller.removeEventListener("wheel", onWheel);
       scroller.removeEventListener("gesturestart", onGestureStart);
       scroller.removeEventListener("gesturechange", onGestureChange);
+      scroller.removeEventListener("gestureend", onGestureEnd);
     };
-  });
+    // Subscribed once: re-subscribing on every render reset the pinch's starting scale mid-gesture,
+    // so the next update zoomed by the whole pinch so far.
+  }, []);
 
   const zoom = (direction: "in" | "out" | "fit") => {
     if (direction === "fit") {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { AgentEvent } from "@coss/vaunt-engine/ai/agent-chat";
+import type { AgentEvent, BragToolInput } from "@coss/vaunt-engine/ai/agent-chat";
 import type { Board, BoardNode } from "@coss/vaunt-engine/storyboard/board-schema";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ContextChip, contextChips, describeProject } from "./agent-context";
@@ -22,6 +22,8 @@ type AgentEffects = {
   lockedScenes: () => string[];
   theme: () => "light" | "dark";
   setTheme: (theme: "light" | "dark") => void;
+  /** Starts the brag director's run the agent asked for; the storyboard shows its progress. */
+  brag: (request: BragToolInput) => void;
 };
 
 /**
@@ -139,6 +141,9 @@ function useThread(projectId: string, effects: AgentEffects) {
           addChange({ id: crypto.randomUUID(), kind: "theme", summary: copy.themeSet(event.theme), before });
           return;
         }
+        case "brag":
+          fx.brag(event.request);
+          return;
         case "error":
           throw new Error(event.message);
       }
@@ -245,11 +250,13 @@ export function useAgent(
     generating,
     onGenerate,
     onStopGenerating,
+    onBrag,
   }: {
     selectedScene: BoardNode | null;
     generating: boolean;
     onGenerate: () => void;
     onStopGenerating: () => void;
+    onBrag: (request: BragToolInput) => void;
   }
 ) {
   const thread = useThread(editor.project.id, {
@@ -258,6 +265,7 @@ export function useAgent(
     lockedScenes: () => [...lockedSceneIds(editor.project)],
     theme: () => editor.project.settings.theme,
     setTheme: (theme) => editor.updateSettings({ theme }),
+    brag: (request) => onBrag(request),
   });
   // The moment chip shows tenths, and only while paused: selecting just that keeps playback and scrubbing from
   // re-rendering the whole editor every frame.

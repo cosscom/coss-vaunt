@@ -3,7 +3,7 @@
 import { Button } from "@coss/ui/components/button";
 import { Toggle } from "@coss/ui/components/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@coss/ui/components/tooltip";
-import { MusicIcon, UploadIcon, Volume2Icon } from "@coss/ui/icons";
+import { MusicIcon, RefreshCwIcon, UploadIcon, Volume2Icon } from "@coss/ui/icons";
 import { cn } from "@coss/ui/lib/utils";
 import type { AudioClip, AudioTrack } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import type * as React from "react";
@@ -144,6 +144,19 @@ export function AudioTrackRow({
             )}>
             {track.name}
           </span>
+          {track.clips.some((clip) => clip.auto) ? (
+            <HeaderTooltip label={STUDIO_COPY.timeline.menu.refreshSoundEffects}>
+              <Button
+                aria-label={STUDIO_COPY.timeline.menu.refreshSoundEffects}
+                data-testid="refresh-sound-effects"
+                disabled={locked}
+                onClick={actions.refreshSoundEffects}
+                size="icon-xs"
+                variant="ghost">
+                <RefreshCwIcon aria-hidden="true" />
+              </Button>
+            </HeaderTooltip>
+          ) : null}
           <HeaderTooltip label={copy.importAudio}>
             <Button
               aria-label={copy.importAudio}
@@ -192,6 +205,7 @@ export function AudioTrackRow({
             onOpen={() => {
               if (!selectedClipIds.has(clip.id)) onSelectClip(clip.id);
             }}
+            auto={Boolean(clip.auto)}
             trackIndex={trackIndex}
             trackMuted={Boolean(track.muted)}>
             {block(clip)}

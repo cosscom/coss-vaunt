@@ -16,6 +16,19 @@ export function clipEnd(clip: Pick<Clip, "start" | "duration">): number {
   return clip.start + clip.duration;
 }
 
+/** Seconds into the clip's media (the imported file or the recording's take) where the clip begins. */
+export function mediaTrimStart(clip: Pick<Clip, "source">): number {
+  const { source } = clip;
+  if (source.kind === "import") return source.trimStart;
+  if (source.kind === "recording") return source.trimStart ?? 0;
+  return 0;
+}
+
+/** Seconds into the clip's media at `localTime` seconds into the clip: the take's or file's own clock. */
+export function mediaTime(clip: Pick<Clip, "source">, localTime: number): number {
+  return mediaTrimStart(clip) + localTime;
+}
+
 export function projectDuration(project: Pick<Project, "videoTracks" | "audioTracks">): number {
   const ends = [
     ...project.videoTracks.flatMap((track) => track.clips.map(clipEnd)),

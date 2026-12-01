@@ -3,6 +3,7 @@ import {
   MAX_CLIP_SECONDS,
   MAX_RECORDING_SECONDS,
   MAX_TRANSITION_SECONDS,
+  SHOT_KINDS,
   TRANSITION_KINDS,
 } from "./storyboard-limits";
 
@@ -10,6 +11,16 @@ export const BOARD_NODE_KINDS = ["recording", "text", "media"] as const;
 export const RECORDING_START_MODES = ["fresh", "previous"] as const;
 
 const id = z.string().min(1);
+
+/**
+ * A camera beat the director asks for: a shot kind, on the scene's Nth step when `action` is set (1 is the first
+ * click, typing or key press its notes describe; cursor moves don't count). Laid onto the clip once it's
+ * recorded (see `shotsFromBeats`).
+ */
+export const shotBeatSchema = z.object({
+  kind: z.enum(SHOT_KINDS),
+  action: z.number().int().min(1).optional(),
+});
 
 const nodeBase = {
   id,
@@ -30,6 +41,8 @@ export const boardNodeSchema = z.discriminatedUnion("kind", [
     route: z.string().startsWith("/"),
     /** `previous` replays the recording node before this one, uncaptured, so a flow can span several clips. */
     startFrom: z.enum(RECORDING_START_MODES),
+    /** The camera's beats through the scene, in order; absent lets the auto-director plan them from its actions. */
+    shots: z.array(shotBeatSchema).max(8).optional(),
   }),
   z.object({
     ...nodeBase,
@@ -73,6 +86,7 @@ export const boardSchema = z
 export const EMPTY_BOARD: Board = { nodes: [], edges: [], brief: "" };
 
 export type BoardNode = z.infer<typeof boardNodeSchema>;
+export type ShotBeatSpec = z.infer<typeof shotBeatSchema>;
 export type BoardNodeKind = (typeof BOARD_NODE_KINDS)[number];
 export type BoardEdge = z.infer<typeof boardEdgeSchema>;
 export type Board = z.infer<typeof boardSchema>;

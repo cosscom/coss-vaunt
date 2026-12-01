@@ -3,6 +3,7 @@ import type { BoardNode } from "../storyboard/board-schema";
 import {
   defaultTextEffect,
   mediaClipForNode,
+  recordingClipForNode,
   recordingDuration,
   textClipForNode,
   textEffectFor,
@@ -77,5 +78,38 @@ describe("recordingDuration", () => {
     expect(recordingDuration(6, 2)).toBe(6);
     expect(recordingDuration(4, 7)).toBe(9.5);
     expect(recordingDuration(50, 59)).toBe(60);
+  });
+});
+
+describe("recordingClipForNode", () => {
+  const node: Extract<BoardNode, { kind: "recording" }> = {
+    id: "r",
+    kind: "recording",
+    title: "Save",
+    notes: "",
+    duration: 8,
+    position: { x: 0, y: 0 },
+    route: "/settings",
+    startFrom: "fresh",
+  };
+  const actions = [
+    { kind: "click" as const, at: 2, target: "#name" },
+    { kind: "click" as const, at: 5, target: "#save" },
+  ];
+
+  it("directs the camera automatically when the scene has no shots", () => {
+    const clip = recordingClipForNode(node, { actions, duration: 9 });
+    expect(clip.shots?.map((shot) => shot.kind)).toEqual(["establish", "push-in", "rack-focus", "pull-out"]);
+  });
+
+  it("lays the director's beats onto the recorded actions", () => {
+    const clip = recordingClipForNode(
+      { ...node, shots: [{ kind: "hero-orbit" }, { kind: "push-in", action: 2 }] },
+      { actions }
+    );
+    expect(clip.shots).toEqual([
+      { kind: "hero-orbit", start: 0, end: 4.9 },
+      { kind: "push-in", start: 4.5, end: 8, target: { actionIndex: 1 } },
+    ]);
   });
 });

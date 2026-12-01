@@ -109,7 +109,7 @@ export function StagePanel({
     hoveredClipId: null,
     outlineSelection: tool === "select",
     textRect: () => null,
-    cursorFor: () => null,
+    focusFor: () => null,
   });
   const layerAt = (clipId: string) => stage.current?.renderer.layerGeometry(clipId) ?? null;
   const hasText = project.videoTracks.some((track) =>
@@ -218,7 +218,7 @@ export function StagePanel({
       hoveredClipId,
       outlineSelection: tool === "select",
       textRect,
-      cursorFor: (clipId) => stage.current?.renderer.cursorFor(clipId) ?? null,
+      focusFor: (clipId) => stage.current?.renderer.focusFor(clipId) ?? null,
     };
   });
 

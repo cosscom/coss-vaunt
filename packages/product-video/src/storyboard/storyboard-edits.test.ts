@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { captureHash, captureSpecFor } from "../recording/capture-hash";
 import {
   addKeyframesAt,
   addVideoTrack,
@@ -189,6 +190,12 @@ describe("trimClip", () => {
     expect(projectSchema.safeParse(project).success).toBe(true);
   });
 
+  it("keeps camera shots on the same moments when trimming the start", () => {
+    const shot = { ...text("a", 0, 4), shots: [{ kind: "push-in" as const, start: 1.5, end: 3.5 }] };
+    const clip = findClip(trimClip(projectWith(shot), "a", "start", 1), "a");
+    expect(clip?.shots).toEqual([{ kind: "push-in", start: 0.5, end: 2.5 }]);
+  });
+
   it("keeps keyframes in place when trimming the start", () => {
     const keyed = setPropertyAt(toggleKeyframeAt(text("a", 0, 4), "zoom", 2), "zoom", 2, 1.5);
     const project = trimClip(projectWith(keyed), "a", "start", 1);
@@ -219,6 +226,71 @@ describe("trimClip", () => {
     expect([clip?.start, clip?.duration, clip?.source.kind === "import" && clip.source.trimStart]).toEqual([
       1, 5, 0,
     ]);
+  });
+
+  describe("recordings", () => {
+    const recorded = (): Clip => {
+      const base = createRecordingClip({ name: "Rec", route: "/home" });
+      if (base.source.kind !== "recording") throw new Error("not a recording");
+      return {
+        ...base,
+        id: "r",
+        start: 0,
+        duration: 10,
+        source: {
+          ...base.source,
+          take: "0123456789abcdef",
+          actions: [
+            { kind: "press", at: 1, key: "Tab" },
+            { kind: "press", at: 6, key: "Enter" },
+          ],
+        },
+      };
+    };
+    const sourceOf = (project: ReturnType<typeof projectWith>) => {
+      const clip = findClip(project, "r");
+      if (clip?.source.kind !== "recording") throw new Error("not a recording");
+      return { clip, source: clip.source };
+    };
+
+    it("plays the take from the trimmed point when the start edge moves later", () => {
+      const before = projectWith(recorded());
+      const after = trimClip(before, "r", "start", 4);
+      const { clip, source } = sourceOf(after);
+      expect([clip.start, clip.duration, source.trimStart, source.captureLength]).toEqual([4, 6, 4, 10]);
+      expect(source.actions.map((action) => action.at)).toEqual([1, 6]);
+      expect(projectSchema.safeParse(after).success).toBe(true);
+      expect(captureSpecFor({ project: after, clip }).duration).toBe(10);
+      expect(captureHash(captureSpecFor({ project: after, clip }))).toBe(
+        captureHash(captureSpecFor({ project: before, clip: recorded() }))
+      );
+    });
+
+    it("keeps the trim when the end is then extended, and lets the start back out to the take's start", () => {
+      const trimmed = trimClip(projectWith(recorded()), "r", "start", 4);
+      const extended = sourceOf(trimClip(trimmed, "r", "end", 20));
+      expect([extended.clip.duration, extended.source.trimStart, extended.source.captureLength]).toEqual([
+        16, 4, 20,
+      ]);
+      const restored = sourceOf(trimClip(trimmed, "r", "start", -3));
+      expect([restored.clip.start, restored.clip.duration, restored.source.trimStart]).toEqual([
+        0,
+        10,
+        undefined,
+      ]);
+      expect(restored.source.captureLength).toBeUndefined();
+    });
+
+    it("splits a trimmed recording at the right point in its take", () => {
+      const trimmed = trimClip(projectWith(recorded()), "r", "start", 4);
+      const split = splitClip(trimmed, "r", 5);
+      if (!split) throw new Error("didn't split");
+      const { project, clipId } = split;
+      const tail = findClip(project, clipId);
+      if (tail?.source.kind !== "recording") throw new Error("not a recording");
+      expect(tail.source.actions.map((action) => action.at)).toEqual([1]);
+      expect(projectSchema.safeParse(project).success).toBe(true);
+    });
   });
 });
 
@@ -274,6 +346,37 @@ describe("splitClip", () => {
     expect(headKeys?.[1]?.[0]).toBe(1);
     expect(tailKeys?.[0]).toEqual([0, headKeys?.[1]?.[1]]);
     expect(tailKeys?.[1]).toEqual([3, 2]);
+    expect(result && projectSchema.safeParse(result.project).success).toBe(true);
+  });
+
+  it("splits camera shots with the clip, re-pointing the tail's action targets", () => {
+    const recording: Clip = {
+      ...createRecordingClip({ name: "Rec", route: "/home", duration: 6 }),
+      id: "r",
+      source: {
+        kind: "recording",
+        route: "/home",
+        actions: [
+          { kind: "click", at: 1, target: "#a" },
+          { kind: "click", at: 4, target: "#b" },
+        ],
+      },
+      shots: [
+        { kind: "push-in", start: 0.5, end: 3.4, target: { actionIndex: 0 } },
+        { kind: "rack-focus", start: 3, end: 6, target: { actionIndex: 1 } },
+      ],
+    };
+    const result = splitClip(projectWith(recording), "r", 3.2);
+    const head = result && findClip(result.project, "r");
+    const tail = result && findClip(result.project, result.clipId);
+    expect(head?.shots?.map((shot) => [shot.kind, shot.start, shot.end])).toEqual([
+      ["push-in", 0.5, 3.2],
+      ["rack-focus", 3, 3.2],
+    ]);
+    expect(tail?.shots).toEqual([
+      { kind: "push-in", start: 0, end: 0.2, target: "attention" },
+      { kind: "rack-focus", start: 0, end: 2.8, target: { actionIndex: 0 } },
+    ]);
     expect(result && projectSchema.safeParse(result.project).success).toBe(true);
   });
 

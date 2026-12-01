@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Clip, TransitionKind } from "../storyboard/storyboard-schema";
 import { activeClipsAt } from "../storyboard/track-resolution";
 import { resolveClipLayers } from "./clip-layers";
-import { createCursorTrack } from "./cursor-track";
 
 const importClip = (id: string, start: number, transitionIn: TransitionKind, rotateY: number): Clip => ({
   id,
@@ -104,13 +103,12 @@ describe("resolveClipLayers", () => {
 });
 
 describe("following the cursor", () => {
-  const samples = Array.from({ length: 40 }, () => ({ x: 1800, y: 900, pressed: false, visible: true }));
-  const track = createCursorTrack(samples, 10);
-  const cursor = track ? { track, viewport: { width: 1920, height: 1080 } } : null;
+  const cursor = Array.from({ length: 40 }, () => ({ x: 1800, y: 900, pressed: false, visible: true }));
+  const source = { fps: 10, viewport: { width: 1920, height: 1080 }, cursor };
   const sizes = {
     frame: { width: 1600, height: 900 },
     deviceFor: () => ({ width: 16 / 9, height: 1 }),
-    cursorFor: () => cursor,
+    focusFor: () => source,
   };
   const drift = {
     focus: { x: 0, y: 0 },
@@ -135,5 +133,19 @@ describe("following the cursor", () => {
     const layer = at({ ...importClip("a", 0, "cut", 0), blur });
     expect(layer?.view.focusX).toBeCloseTo(1800 / 960 - 1);
     expect(layer?.view.focusY).toBeCloseTo(900 / 540 - 1);
+  });
+
+  it("follows the attention track over the cursor when the take has one", () => {
+    const attention = cursor.map(() => ({ x: 480, y: 270, source: "caret" as const }));
+    const blur = { enabled: true, mode: "radial" as const, focus: "auto" as const, followCursor: true };
+    const layer = resolveClipLayers(
+      activeClipsAt(
+        { videoTracks: [{ id: "t", name: "t", clips: [{ ...importClip("a", 0, "cut", 0), blur, drift }] }] },
+        1
+      ),
+      { ...sizes, focusFor: () => ({ ...source, attention }) }
+    )[0];
+    expect(layer?.view.focusX).toBeCloseTo(-0.5);
+    expect(layer?.view.focusY).toBeCloseTo(-0.5);
   });
 });

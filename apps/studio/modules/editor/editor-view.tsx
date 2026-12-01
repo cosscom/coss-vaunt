@@ -20,6 +20,7 @@ import { StageContextMenu } from "./stage-context-menu";
 import { generationLayout } from "./storyboard/generation-placeholders";
 import { generatingScenes } from "./storyboard/generation-stream";
 import { useBoardGeneration } from "./storyboard/use-board-generation";
+import { useBragRun } from "./storyboard/use-brag-run";
 import { useStoryboardActions } from "./storyboard/use-storyboard-actions";
 import type { TimelineHandle } from "./timeline/timeline-panel";
 import { TimelinePanel } from "./timeline/timeline-panel";
@@ -57,11 +58,16 @@ export function EditorView({ initialProject }: { initialProject: Project }): Rea
     () => editor.setGeneratingScenes(generatingScenes(generation.statuses)),
     [editor.setGeneratingScenes, generation.statuses]
   );
+  const brag = useBragRun(editor, generation);
   const agent = useAgent(editor, clock, {
     selectedScene: storyboard.selectedNode,
-    generating: generation.running,
+    generating: generation.running || brag.progress !== null,
     onGenerate: () => void generation.generate(editor.board),
-    onStopGenerating: () => void generation.stop(),
+    onStopGenerating: () => {
+      if (brag.progress) brag.stop();
+      else void generation.stop();
+    },
+    onBrag: brag.startFromAgent,
   });
   const agentFrame = useRef<HTMLElement>(null);
   const finishedScenes = new Set(
@@ -147,6 +153,7 @@ export function EditorView({ initialProject }: { initialProject: Project }): Rea
                       editor={editor}
                       generation={generation}
                       agentBusy={agent.busy}
+                      brag={brag}
                       onPlanWithAgent={planWithAgent}
                       storyboard={storyboard}
                       visible={!prompt.collapsed}

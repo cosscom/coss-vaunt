@@ -2,7 +2,7 @@ import type { Board, BoardNode } from "@coss/vaunt-engine/storyboard/board-schem
 import { createProject, createTextClip } from "@coss/vaunt-engine/storyboard/storyboard-factories";
 import type { Project } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import { describe, expect, it } from "vitest";
-import { generationLayout } from "./generation-placeholders";
+import { type GenerationPlaceholder, generationLayout, pendingOverlaps } from "./generation-placeholders";
 import { scenesToLand } from "./generation-stream";
 
 const text = (id: string, duration: number): BoardNode => ({
@@ -110,5 +110,33 @@ describe("scenesToLand", () => {
         new Set(["a"])
       )
     ).toEqual(["b", "c"]);
+  });
+});
+
+describe("pendingOverlaps", () => {
+  const placeholder = (nodeId: string, start: number, duration: number): GenerationPlaceholder => ({
+    nodeId,
+    title: nodeId,
+    kind: "text",
+    trackIndex: 0,
+    start,
+    duration,
+    ready: false,
+  });
+
+  it("finds the transitions that touch a placeholder, and leaves clip-to-clip ones to the track", () => {
+    const clips = [
+      { id: "a", start: 0, duration: 3 },
+      { id: "b", start: 2.4, duration: 3 },
+    ];
+    const overlaps = pendingOverlaps(clips, [placeholder("p", 4.4, 3), placeholder("q", 6.6, 2)]);
+    expect(overlaps).toEqual([
+      { start: 4.4, end: 5.4, outgoingId: "b", incomingId: "p" },
+      { start: 6.6, end: 7.4, outgoingId: "p", incomingId: "q" },
+    ]);
+  });
+
+  it("ignores neighbours that only touch", () => {
+    expect(pendingOverlaps([{ id: "a", start: 0, duration: 3 }], [placeholder("p", 3, 2)])).toEqual([]);
   });
 });

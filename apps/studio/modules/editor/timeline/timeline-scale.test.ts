@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fitPxPerSecond,
+  pinchZoomFactor,
   pxToSeconds,
   rulerTicks,
   secondsToPx,
@@ -71,6 +72,14 @@ describe("wheel and fit", () => {
   it("zooms in on a negative wheel delta", () => {
     expect(wheelZoomFactor(-100)).toBeGreaterThan(1);
     expect(wheelZoomFactor(100)).toBeLessThan(1);
+  });
+
+  it("softens a pinch so it doesn't follow the fingers one to one", () => {
+    expect(pinchZoomFactor(1)).toBe(1);
+    expect(pinchZoomFactor(1.21)).toBeCloseTo(1.1);
+    expect(pinchZoomFactor(0.81)).toBeCloseTo(0.9);
+    expect(pinchZoomFactor(0)).toBe(1);
+    expect(pinchZoomFactor(Number.NaN)).toBe(1);
   });
 
   it("fits a duration into a width", () => {

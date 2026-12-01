@@ -45,6 +45,11 @@ export type GenerateBoardDeps = {
   pickEffect?: (node: NodeOf<"text">) => Promise<string>;
   writeWords?: (node: NodeOf<"text">, brief: string) => Promise<string>;
   mediaClip?: (node: NodeOf<"media">, clipId?: string) => Promise<Clip>;
+  /**
+   * Adjusts a scripted take in place on the timeline before it records, such as moving its clicks onto the music's
+   * beats (see `snapTakeToBeats`): recording captures the script as it is, so changes to it belong before.
+   */
+  beforeRecord?: (project: Project, clipId: string) => Project;
 };
 
 const PHASE_MESSAGES: Record<string, string> = {
@@ -283,13 +288,14 @@ async function generateRecording({
       message: `Lengthened to ${duration} s so the app’s reply can be read`,
     });
   }
-  const clip = clipFor(script.actions, duration);
+  const scripted = clipFor(script.actions, duration);
+  const placed = applyGeneratedClips(working, node.id, [scripted]);
+  const toRecord = deps.beforeRecord ? deps.beforeRecord(placed, scripted.id) : placed;
+  const clip =
+    toRecord.videoTracks.flatMap((track) => track.clips).find((candidate) => candidate.id === scripted.id) ??
+    scripted;
 
   emit({ nodeId: node.id, status: "recording", message: "Recording", progress: 0 });
-  await deps.record({
-    project: applyGeneratedClips(working, node.id, [clip]),
-    clipId: clip.id,
-    onProgress: recordingProgress(node.id, emit),
-  });
+  await deps.record({ project: toRecord, clipId: clip.id, onProgress: recordingProgress(node.id, emit) });
   return clip;
 }

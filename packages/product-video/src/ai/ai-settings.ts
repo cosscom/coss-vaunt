@@ -14,6 +14,8 @@ import {
   type AiSettingsView,
   API_KEY_ENV,
   DEFAULT_MODELS,
+  defaultOperatorModel,
+  type ModelRole,
 } from "./ai-providers";
 
 export { type AiSettings, aiSettingsSchema };
@@ -26,7 +28,10 @@ const apiKey = z.string().trim().min(1).max(500);
  */
 export const aiSettingsUpdateSchema = z.object({
   provider: z.enum(AI_PROVIDERS).optional(),
+  /** The director's model; empty goes back to the provider's default. */
   model: z.string().trim().max(120).optional(),
+  /** The operator's model; empty goes back to its default. */
+  operatorModel: z.string().trim().max(120).optional(),
   keys: z.partialRecord(z.enum(AI_PROVIDERS), apiKey.nullable()).optional(),
   baseUrl: httpUrl.nullable().optional(),
 });
@@ -81,18 +86,28 @@ function chosenProvider(saved: AiSettings | null, env: Env): AiProvider {
 }
 
 /**
- * How to call one provider: its key (the environment's first), the model (the saved one when it's the chosen
- * provider, else its default) and, for the compatible server, its address. Null when it isn't connected or has no
- * model to call.
+ * The model a role runs on one provider. The director: the saved model when it's the chosen provider, else the
+ * provider's default. The operator: its saved model when it's the chosen provider, else the provider's small default,
+ * else whatever the director runs.
+ */
+function modelFor(provider: AiProvider, saved: AiSettings | null, chosen: boolean, role: ModelRole): string {
+  const director = (chosen && saved?.model) || DEFAULT_MODELS[provider];
+  if (role === "director") return director;
+  return (chosen && saved?.operatorModel) || defaultOperatorModel(provider, director);
+}
+
+/**
+ * How to call one provider for a role: its key (the environment's first), the role's model and, for the compatible
+ * server, its address. Null when it isn't connected or has no model to call.
  */
 export function resolveProvider(
   provider: AiProvider,
   saved: AiSettings | null,
-  env: Env = process.env
+  env: Env = process.env,
+  role: ModelRole = "director"
 ): ResolvedAi | null {
   if (!isConnected(provider, saved, env)) return null;
-  const chosen = chosenProvider(saved, env) === provider;
-  const model = (chosen && saved?.model) || DEFAULT_MODELS[provider];
+  const model = modelFor(provider, saved, chosenProvider(saved, env) === provider, role);
   if (!model) return null;
   const apiKey = keyFor(provider, saved, env) ?? "";
   return provider === "compatible"
@@ -100,15 +115,22 @@ export function resolveProvider(
     : { provider, model, apiKey };
 }
 
-/** The provider, model and key to call; an environment variable wins over a saved key. Null when there's no key. */
-export function resolveAi(saved: AiSettings | null, env: Env = process.env): ResolvedAi | null {
-  return resolveProvider(chosenProvider(saved, env), saved, env);
+/**
+ * The provider, the role's model and the key to call; an environment variable wins over a saved key. Null when
+ * there's no key.
+ */
+export function resolveAi(
+  saved: AiSettings | null,
+  env: Env = process.env,
+  role: ModelRole = "director"
+): ResolvedAi | null {
+  return resolveProvider(chosenProvider(saved, env), saved, env, role);
 }
 
 /**
  * Applies what Settings sent. Adding the first connection while the chosen provider can't be called makes the new
- * one the chosen provider, so a fresh install works as soon as one key is in. Switching provider without naming a
- * model goes back to that provider's default.
+ * one the chosen provider, so a fresh install works as soon as one key is in. Switching provider goes back to that
+ * provider's defaults for whichever of the two models the update doesn't name.
  */
 export function applyAiSettingsUpdate(
   saved: AiSettings | null,
@@ -142,7 +164,10 @@ export function applyAiSettingsUpdate(
   let model = saved?.model;
   if (update.model !== undefined) model = update.model || undefined;
   else if (provider !== current) model = undefined;
-  return { ...next, provider, model };
+  let operatorModel = saved?.operatorModel;
+  if (update.operatorModel !== undefined) operatorModel = update.operatorModel || undefined;
+  else if (provider !== current) operatorModel = undefined;
+  return { ...next, provider, model, ...(operatorModel ? { operatorModel } : {}) };
 }
 
 /** The last four characters, enough to tell keys apart; nothing for a key too short to hide the rest. */
@@ -166,6 +191,8 @@ export function aiSettingsView(saved: AiSettings | null, env: Env = process.env)
     provider,
     model: saved?.model ?? "",
     defaultModel: DEFAULT_MODELS[provider],
+    operatorModel: saved?.operatorModel ?? "",
+    defaultOperatorModel: defaultOperatorModel(provider, saved?.model || DEFAULT_MODELS[provider]),
     connections,
     baseUrl: saved?.baseUrl ?? "",
     file: aiSettingsFile(env),

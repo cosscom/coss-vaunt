@@ -36,4 +36,27 @@ export const AUDIO_COPY = {
     fadeOut: "Fade out",
     trimStart: "Trim start",
   },
+  beat: {
+    title: "Beat",
+    bpm: (bpm: number) => `${Math.round(bpm)} BPM`,
+    finding: "Finding the beat…",
+    none: "No steady beat",
+    tempoChanges: (count: number) =>
+      count === 1
+        ? "The tempo changes once; cuts follow it."
+        : `The tempo changes ${count} times; cuts follow it.`,
+    weak: "The beat is faint here, so snapping may miss.",
+    snapCuts: "Snap cuts to beat",
+    snapCutsHint: "Lengthens or shortens scenes so each cut lands on a beat, on the bar where it can.",
+    snapActions: "Snap actions to beat",
+    snapActionsHint:
+      "Moves clicks, key presses and typing onto the beat. Recordings with moved actions re-record.",
+    cutsSnapped: (count: number) => (count === 1 ? "1 cut is on the beat" : `${count} cuts are on the beat`),
+    noCutsSnapped: "No cut is near enough to a beat to move",
+    actionsSnapped: (count: number) =>
+      count === 1
+        ? "1 recording will re-record on the beat"
+        : `${count} recordings will re-record on the beat`,
+    noActionsSnapped: "No actions needed moving",
+  },
 } as const;

@@ -13,6 +13,7 @@ import {
 import { readAppLogin } from "../project-store/file-project-store";
 import type { AppLogin } from "../project-store/project-store";
 import { vauntTool } from "../setup/vaunt-bin";
+import { isolatedSelectors } from "../stage/isolate";
 import { MAX_RECORDING_SECONDS, type Project } from "../storyboard/storyboard-schema";
 import { type FrameInput, scheduleActions } from "./action-schedule";
 import {
@@ -25,7 +26,8 @@ import {
   readAppReplies,
 } from "./app-replies";
 import { signIn } from "./app-sign-in";
-import { type CaptureSpec, captureHash, captureSpecFor } from "./capture-hash";
+import { type AttentionFrame, attentionTrack, typingFrames } from "./attention-track";
+import { type CaptureSpec, captureHash, captureHashesForClip, captureSpecFor } from "./capture-hash";
 import { cursorPointAtFrame, type Point, restPoint } from "./cursor-path";
 import { ffmpegHasEncoder } from "./ffmpeg";
 import { assertAllowedRecordingHost } from "./host-allowlist";
@@ -34,11 +36,17 @@ import {
   type CursorSample,
   frameFileName,
   RECORDING_MANIFEST_FILE,
+  type RecordedElement,
   type RecordingManifest,
   type Rect,
   recordingDirectory,
 } from "./recording-manifest";
-import { LIVE_REPLY_HEADER, type PageRect, recordingRuntimeScript } from "./recording-page-runtime";
+import {
+  LIVE_REPLY_HEADER,
+  type PageAttention,
+  type PageRect,
+  recordingRuntimeScript,
+} from "./recording-page-runtime";
 import { findClip, readRecordingManifest } from "./recording-status";
 import { writeRecordingVideo } from "./recording-video";
 import type { ReplayStep } from "./replay-chain";
@@ -124,6 +132,7 @@ export async function recordClip({
       clipId: clip.id,
       baseUrl: project.settings.baseUrl,
       framesDir: path.join(partial, "frames"),
+      elements: isolatedSelectors(clip),
       login,
       projectDir,
       onProgress,
@@ -174,11 +183,83 @@ export async function rehearseClip({
     clipId,
     baseUrl: project.settings.baseUrl,
     framesDir: null,
+    elements: [],
     login,
     projectDir,
     onProgress: () => undefined,
   });
   return { replyEndsAt };
+}
+
+export type MeasureElementsResult = {
+  /** Absolute folders of the takes whose manifests now hold the elements. */
+  directories: string[];
+  frameCount: number;
+};
+
+/**
+ * Logs the clip's isolated elements into the takes it already has, without recording them again: replays the
+ * clip exactly as `rehearseClip` does (same clock, seed and saved replies, so the page lays out the same) and
+ * measures the selectors on every frame. Every take of the clip's current script is updated, whatever its DPR,
+ * since rects are in CSS px. Throws when the clip has no such take (a pinned older take can't be replayed).
+ */
+export async function measureClipElements({
+  project,
+  clipId,
+  projectDir,
+  selectors,
+  onProgress = () => undefined,
+}: {
+  project: Project;
+  clipId: string;
+  projectDir: string;
+  /** Defaults to what the clip isolates. */
+  selectors?: string[];
+  onProgress?: (progress: RecordingProgress) => void;
+}): Promise<MeasureElementsResult> {
+  const clip = findClip(project, clipId);
+  if (!clip || clip.source.kind !== "recording")
+    throw new Error(`Clip ${clipId} is not a recording in this project`);
+  const elements = selectors ?? isolatedSelectors(clip);
+  if (elements.length === 0) throw new Error(`Clip "${clip.name}" doesn't isolate anything`);
+  assertAllowedRecordingHost(project.settings.baseUrl);
+  const spec = captureSpecFor({ project, clip });
+  const takes = (
+    await Promise.all(
+      captureHashesForClip({ project, clip }).map(async (hash) => {
+        const directory = path.join(projectDir, recordingDirectory(clip.id, hash));
+        const manifest = await readRecordingManifest(directory);
+        return manifest ? { directory, manifest } : null;
+      })
+    )
+  ).filter((take) => take !== null);
+  const pinned = clip.source.take;
+  if (pinned && !takes.some((take) => take.manifest.captureHash === pinned))
+    throw new Error(`Clip "${clip.name}" shows an older take; record it again to isolate an element in it`);
+  if (takes.length === 0) throw new Error(`Clip "${clip.name}" isn't recorded yet`);
+
+  const { manifest } = await capture({
+    spec,
+    hash: captureHash(spec),
+    clipId,
+    baseUrl: project.settings.baseUrl,
+    framesDir: null,
+    elements,
+    login: await readAppLogin(projectDir),
+    projectDir,
+    onProgress,
+  });
+  const measured = manifest.elements ?? {};
+  for (const take of takes) {
+    const next: RecordingManifest = {
+      ...take.manifest,
+      elements: { ...take.manifest.elements, ...measured },
+    };
+    const file = path.join(take.directory, RECORDING_MANIFEST_FILE);
+    await writeFile(`${file}.tmp`, `${JSON.stringify(next, null, 2)}\n`);
+    await rename(`${file}.tmp`, file);
+  }
+  return { directories: takes.map((take) => take.directory), frameCount: manifest.frameCount };
 }
 
 async function capture({
@@ -187,6 +268,7 @@ async function capture({
   clipId,
   baseUrl,
   framesDir,
+  elements,
   login,
   projectDir,
   onProgress: report,
@@ -197,6 +279,8 @@ async function capture({
   baseUrl: string;
   /** Null rehearses: the same run with no screenshots. */
   framesDir: string | null;
+  /** Selectors to measure on every frame into `manifest.elements`, rehearsing or not. */
+  elements: readonly string[];
   login: AppLogin | null;
   /** Where the app's replies to chat messages are saved; null captures them for this run only. */
   projectDir: string | null;
@@ -274,7 +358,17 @@ async function capture({
     }
 
     onProgress({ type: "phase", phase: "capture" });
-    const result = await captureFrames({ page, context, spec, hash, clipId, framesDir, network, onProgress });
+    const result = await captureFrames({
+      page,
+      context,
+      spec,
+      hash,
+      clipId,
+      framesDir,
+      elements,
+      network,
+      onProgress,
+    });
     await context.close();
     return result;
   } finally {
@@ -542,6 +636,7 @@ async function captureFrames({
   hash,
   clipId,
   framesDir,
+  elements,
   network,
   onProgress,
 }: {
@@ -551,6 +646,7 @@ async function captureFrames({
   hash: string;
   clipId: string;
   framesDir: string | null;
+  elements: readonly string[];
   network: NetworkTracker;
   onProgress: (progress: RecordingProgress) => void;
 }): Promise<{
@@ -571,6 +667,34 @@ async function captureFrames({
   const destinations: Array<Point | undefined> = [];
   const cursor: CursorSample[] = [];
   const focus: Array<Rect | null> = [];
+  const attention: AttentionFrame[] = [];
+  const measured = new Map<string, RecordedElement>(
+    elements.map((selector) => [selector, { rects: [], radius: 0 }])
+  );
+  const radiusFound = new Set<string>();
+  const measureElements = async () => {
+    for (const [selector, element] of measured) {
+      const rect = roundRect(await rectOf(page, selector));
+      element.rects.push(rect);
+      if (!rect || radiusFound.has(selector)) continue;
+      radiusFound.add(selector);
+      const radius = (await page.evaluate(`window.__studio.radiusOf(${JSON.stringify(selector)})`)) as
+        | number
+        | null;
+      element.radius = round2(radius ?? 0);
+    }
+  };
+  const reportFrame = (frame: number) => {
+    const elapsedSeconds = (Date.now() - started) / 1000;
+    onProgress({
+      type: "frame",
+      frame: frame + 1,
+      frameCount,
+      elapsedSeconds,
+      etaSeconds: (elapsedSeconds / (frame + 1)) * (frameCount - frame - 1),
+    });
+  };
+  const typing = typingFrames(schedule.inputs, spec.fps);
   const visible = travels.length > 0;
   const kindOf = (actionIndex: number) => spec.actions[actionIndex]?.kind ?? "action";
   const started = Date.now();
@@ -585,7 +709,13 @@ async function captureFrames({
       if (framesDir !== null || !(error instanceof TargetMissingError)) throw error;
       throw await explainMissingTarget(page, network, error, frame / spec.fps);
     }
-    if (framesDir === null) continue;
+    if (framesDir === null) {
+      // Measuring elements into takes that already exist: same run, no screenshots.
+      if (measured.size === 0) continue;
+      await measureElements();
+      reportFrame(frame);
+      continue;
+    }
 
     const shot = (await cdp.send("Page.captureScreenshot", {
       format: "png",
@@ -594,17 +724,21 @@ async function captureFrames({
     })) as { data: string };
     await writeFile(path.join(framesDir, frameFileName(frame)), Buffer.from(shot.data, "base64"));
 
-    cursor.push({ x: round2(point.x), y: round2(point.y), pressed: schedule.pressed[frame], visible });
+    const sample = { x: round2(point.x), y: round2(point.y), pressed: schedule.pressed[frame], visible };
+    cursor.push(sample);
     focus.push(spec.focus ? roundRect(await rectOf(page, spec.focus)) : null);
-
-    const elapsedSeconds = (Date.now() - started) / 1000;
-    onProgress({
-      type: "frame",
-      frame: frame + 1,
-      frameCount,
-      elapsedSeconds,
-      etaSeconds: (elapsedSeconds / (frame + 1)) * (frameCount - frame - 1),
+    await measureElements();
+    // The caret is measured only while typing: it lays text out in a scratch element, so skip it when unused.
+    const seen = (await page.evaluate(
+      `window.__studio.attention(${typing[frame] ? "true" : "false"})`
+    )) as PageAttention;
+    attention.push({
+      cursor: sample,
+      inputs: schedule.inputs[frame],
+      caret: seen.caret,
+      active: seen.active,
     });
+    reportFrame(frame);
   }
 
   async function stepFrame(frame: number): Promise<void> {
@@ -649,6 +783,8 @@ async function captureFrames({
       dpr: spec.dpr,
       cursor,
       focus,
+      attention: attentionTrack(attention, spec.fps),
+      ...(measured.size > 0 ? { elements: Object.fromEntries(measured) } : {}),
     },
     secondsPerFrame: (Date.now() - started) / 1000 / frameCount,
   };

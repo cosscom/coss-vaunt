@@ -1,5 +1,6 @@
 import { evaluateProperty } from "./property-evaluation";
 import { PROPERTY_SPECS, type PropertyGroup, type PropertyKey } from "./property-specs";
+import { reindexShotTargets, shiftShots } from "./shot-timing";
 import { createVideoTrack } from "./storyboard-factories";
 import {
   type AnimatedProperty,
@@ -12,7 +13,7 @@ import {
   type Project,
   type VideoTrack,
 } from "./storyboard-schema";
-import { clipEnd } from "./track-resolution";
+import { clipEnd, mediaTrimStart } from "./track-resolution";
 
 /** Keyframes closer than this to the playhead count as "at" it. */
 export const KEYFRAME_SNAP_SECONDS = 1 / 120;
@@ -113,7 +114,7 @@ export function clipLocalTime(clip: Span, time: number): number {
 
 /** Recordings stop at the cap and imports at the end of their file. */
 export function maxClipDuration(clip: Clip): number {
-  if (clip.source.kind === "recording") return MAX_RECORDING_SECONDS;
+  if (clip.source.kind === "recording") return MAX_RECORDING_SECONDS - (clip.source.trimStart ?? 0);
   if (clip.source.kind === "import")
     return Math.min(MAX_CLIP_SECONDS, clip.source.fileDuration - clip.source.trimStart);
   return MAX_CLIP_SECONDS;
@@ -216,27 +217,32 @@ function clampTimes(clip: Clip, shift: number, duration: number): Clip {
       },
     ])
   );
-  const source =
-    clip.source.kind === "recording"
-      ? {
-          ...clip.source,
-          actions: clip.source.actions.map((action) => ({ ...action, at: retime(action.at) })),
-        }
-      : clip.source;
-  return { ...clip, duration, properties, source };
+  const shots = shiftShots(clip.shots, shift, duration);
+  return { ...clip, duration, properties, ...(shots ? { shots } : {}) };
 }
 
 function capturedLength(clip: Clip): number {
   return clip.source.kind === "recording" ? (clip.source.captureLength ?? clip.duration) : clip.duration;
 }
 
-/** A recording trimmed shorter keeps capturing its old length, actions included, so its take still plays. */
-function trimEnd(clip: Clip, duration: number): Clip {
+/**
+ * A recording's source once it shows `duration` seconds from `trimStart` into its take. It keeps capturing
+ * at least its old length, actions untouched, so the take it already has still plays; it captures longer
+ * only when the clip now reaches past the take's end.
+ */
+function recordingWindow(clip: Clip, trimStart: number, duration: number): Clip["source"] {
+  if (clip.source.kind !== "recording") return clip.source;
+  const trim = trimStart > EPSILON ? trimStart : undefined;
+  const captured = Math.max(capturedLength(clip), (trim ?? 0) + duration);
+  const captureLength = captured > duration + EPSILON ? captured : undefined;
+  return { ...clip.source, trimStart: trim, captureLength };
+}
+
+/** `clip` showing `duration` seconds from its start, as dragging its end edge leaves it (without the track checks). */
+export function trimEnd(clip: Clip, duration: number): Clip {
   const trimmed = clampTimes(clip, 0, duration);
   if (clip.source.kind !== "recording") return trimmed;
-  const captured = capturedLength(clip);
-  const captureLength = duration < captured - EPSILON ? captured : undefined;
-  return { ...trimmed, source: { ...clip.source, captureLength } };
+  return { ...trimmed, source: recordingWindow(clip, clip.source.trimStart ?? 0, duration) };
 }
 
 /**
@@ -276,7 +282,7 @@ export function trimClip(project: Project, clipId: string, edge: "start" | "end"
   const earliest = Math.max(
     0,
     end - maxDuration,
-    clip.source.kind === "import" ? clip.start - clip.source.trimStart : 0
+    clip.source.kind === "import" || clip.source.kind === "recording" ? clip.start - mediaTrimStart(clip) : 0
   );
   const requested = Math.min(end - MIN_CLIP_SECONDS, Math.max(earliest, time));
   const candidates = [requested, clip.start];
@@ -298,11 +304,12 @@ export function trimClip(project: Project, clipId: string, edge: "start" | "end"
     ) ?? clip.start;
   const shift = start - clip.start;
   const trimmed = clampTimes({ ...clip, start }, shift, end - start);
+  const trimStart = Math.max(0, mediaTrimStart(clip) + shift);
   const source =
     trimmed.source.kind === "import"
-      ? { ...trimmed.source, trimStart: Math.max(0, trimmed.source.trimStart + shift) }
+      ? { ...trimmed.source, trimStart }
       : trimmed.source.kind === "recording"
-        ? { ...trimmed.source, captureLength: undefined }
+        ? recordingWindow(clip, trimStart, end - start)
         : trimmed.source;
   return updateClip(project, clipId, () => ({ ...trimmed, source }));
 }
@@ -444,15 +451,26 @@ export function splitClip(
       ],
     };
   }
+  if (clip.shots) {
+    head.shots = shiftShots(clip.shots, 0, cut);
+    tail.shots = shiftShots(clip.shots, cut, clip.duration - cut);
+  }
   if (clip.source.kind === "recording") {
+    const trim = clip.source.trimStart ?? 0;
     head.source = { ...clip.source, captureLength: capturedLength(clip) };
+    const kept = clip.source.actions.flatMap((action, index) =>
+      action.at > trim + cut && action.at <= trim + clip.duration ? [index] : []
+    );
     tail.source = {
       ...clip.source,
       captureLength: undefined,
-      actions: clip.source.actions
-        .filter((action) => action.at > cut && action.at <= clip.duration)
-        .map((action) => ({ ...action, at: action.at - cut })),
+      trimStart: undefined,
+      actions: kept.map((index) => {
+        const action = (clip.source.kind === "recording" ? clip.source.actions : [])[index];
+        return { ...action, at: action.at - trim - cut };
+      }),
     };
+    tail.shots = reindexShotTargets(tail.shots, kept);
   }
   if (clip.source.kind === "import") tail.source = { ...clip.source, trimStart: clip.source.trimStart + cut };
   const withHead = updateClip(project, clipId, () => head);

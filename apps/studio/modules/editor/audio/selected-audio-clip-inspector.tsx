@@ -7,6 +7,7 @@ import { type PlaybackClock, usePlaybackState } from "../player/playback-clock";
 import type { EditorState } from "../use-editor-state";
 import { AudioClipInspector } from "./audio-clip-inspector";
 import { audioSelectionFor, primaryAudioClipId, useAudioSelection } from "./audio-selection";
+import { BeatSyncSection } from "./beat-sync-section";
 
 /** The audio clip the timeline has selected, or null; video selection always wins. */
 export function useSelectedAudioClip(editor: EditorState, clock: PlaybackClock): AudioClip | null {
@@ -27,12 +28,15 @@ export function SelectedAudioClipInspector({
 }): React.ReactElement {
   const time = usePlaybackState(clock, (state) => state.time);
   return (
-    <AudioClipInspector
-      clip={clip}
-      onChange={(next) =>
-        editor.edit((project) => updateAudioClip(project, next.id, () => next), `audio:${next.id}`)
-      }
-      playheadTime={time}
-    />
+    <>
+      <AudioClipInspector
+        clip={clip}
+        onChange={(next) =>
+          editor.edit((project) => updateAudioClip(project, next.id, () => next), `audio:${next.id}`)
+        }
+        playheadTime={time}
+      />
+      {clip.kind === "music" ? <BeatSyncSection clip={clip} editor={editor} /> : null}
+    </>
   );
 }

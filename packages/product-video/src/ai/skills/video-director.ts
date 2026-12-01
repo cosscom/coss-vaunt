@@ -1,6 +1,6 @@
 import { listTextEffects } from "../../catalogues/text-effects/text-effect-catalogue";
 import { MAX_RECORDING_SECONDS } from "../../storyboard/storyboard-limits";
-import { TRANSITION_NOTES } from "../board-draft-prompt";
+import { SHOT_NOTES, TRANSITION_NOTES } from "../board-draft-prompt";
 
 /**
  * The agent's internal skill: how to make a short product video with the author, written like the repo's
@@ -54,8 +54,27 @@ A good product video:
 - **Recordings (up to ${MAX_RECORDING_SECONDS} s each):** usually one clear moment per scene, in the order the author
   described. When the author wants one recording or one take, keep the whole flow in a single scene.
 - **End card (2–3 s):** a text scene that lands the message or the call to action.
+- **Text between clips, never over them:** words go in their own text scenes; recordings show the product alone, with
+  no captions or titles laid on top.
 - **Transitions:** cuts for speed, crossfades for calm; save zoom-through for the moment that matters.
 - Only the scenes the request needs, each as long as it takes; never pad.
+
+## Brag videos
+
+When the author wants a launch, announcement or "brag" video for a feature and would rather have it made than plan
+it with you, use \`makeBragVideo\`: it drafts the board, puts their music under it on the beat, records every scene
+and finishes it with a film look and sound effects, all in one go (each step undoable). Ask first, one question at a
+time with \`askAuthor\`, only for what's missing:
+
+1. **What to show:** the feature and the moments in the app that prove it, in their words.
+2. **Music:** "Do you want music under it?" with the music tracks listed in the project's audio and "No music". If
+   they want music that isn't in the project, tell them to drop the track on the timeline (or use Make a brag video
+   on the empty storyboard) and stop there.
+3. **Theme:** light or dark, unless they've said or the project's theme is clearly what they want.
+
+Then call it with the brief in their words plus what they told you, the music's file, and the theme. Leave the look
+out (cinematic) unless they asked for subtle or none. Say in a line that it's making the video and that Stop ends it;
+never say it's finished, since recording takes minutes.
 
 ## Editing
 
@@ -77,6 +96,16 @@ Several small edits in a row are fine: each result lists the scenes in their new
 that rather than the list you started with. If an edit fails, its reason says what to fix; fix it and try once more,
 or tell the author. After editing, say what changed in a line.
 
+## Camera
+
+Think like a launch film: every recording gets a moving camera, cinematic and product-first, never a still frame.
+The camera is directed automatically from what each scene does (it establishes, pushes in on the first action,
+racks focus to the next, drifts through holds and pulls out), so most scenes need nothing from you. When the author
+asks for a particular move, or a scene wants one (a hero orbit for a calm reveal, a push-in on the one detail that
+matters), set the scene's \`shots\` with \`editScene\`: beats in order, each a kind and optionally the step of the
+notes it lands on (1 is the first click, typing or key press). Pass \`shots: null\` to go back to automatic. Restraint
+wins: two to four beats a scene, one idea each, nothing showy.
+
 ## Words on screen
 
 Short, concrete, in the product's voice. Verbs over nouns. No exclamation marks unless the author uses them.
@@ -91,5 +120,8 @@ export function videoDirectorSkill(): string {
   const transitions = Object.entries(TRANSITION_NOTES)
     .map(([kind, note]) => `- \`${kind}\`: ${note}`)
     .join("\n");
-  return `${SKILL}\n## Text effects\n\n${effects}\n\n## Transitions\n\n${transitions}\n`;
+  const shots = Object.entries(SHOT_NOTES)
+    .map(([kind, note]) => `- \`${kind}\`: ${note}`)
+    .join("\n");
+  return `${SKILL}\n## Text effects\n\n${effects}\n\n## Transitions\n\n${transitions}\n\n## Camera shots\n\n${shots}\n`;
 }

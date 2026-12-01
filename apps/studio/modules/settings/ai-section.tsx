@@ -25,11 +25,14 @@ import type * as React from "react";
 import { useState } from "react";
 import {
   activeModel,
+  activeOperatorModel,
   choiceValue,
   isHttpUrl,
   keyUpdate,
   type ModelGroup,
+  type ModelOption,
   modelGroups,
+  operatorModels,
   parseChoice,
 } from "./ai-connections";
 import { ProviderLogo } from "./provider-logo";
@@ -42,6 +45,7 @@ export const AI_SETTINGS_URL = "/api/settings/ai";
 type AiUpdate = {
   provider?: AiProvider;
   model?: string;
+  operatorModel?: string;
   keys?: Partial<Record<AiProvider, string | null>>;
   baseUrl?: string | null;
 };
@@ -103,28 +107,75 @@ function ModelSelect({
   );
 }
 
-/** The model id field: any model the chosen provider offers, saved when it loses focus or on Enter. */
-function ModelIdInput({
+/**
+ * The operator's model: one of the chosen provider's models. Both roles share the provider, so picking a different
+ * one is the director's job.
+ */
+function OperatorSelect({
   view,
+  models,
   onChange,
 }: {
   view: AiSettingsView;
+  models: ModelOption[];
   onChange: (update: AiUpdate) => void;
 }): React.ReactElement {
-  const [draft, setDraft] = useState(view.model);
+  const items = models.map((model) => ({ value: model.id, label: model.label }));
+  const value = activeOperatorModel(view);
+  return (
+    <Select
+      disabled={models.length === 0}
+      items={items}
+      onValueChange={(next: string | null) => {
+        if (next) onChange({ operatorModel: next });
+      }}
+      value={items.some((item) => item.value === value) ? value : null}>
+      <SelectTrigger aria-label={copy.operatorModel} className="w-64" size="sm">
+        <SelectValue placeholder={copy.notConnected} />
+      </SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>
+        <SelectGroup>
+          <SelectGroupLabel>{copy.providers[view.provider]}</SelectGroupLabel>
+          {models.map((model) => (
+            <SelectItem key={model.id} value={model.id}>
+              {model.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectPopup>
+    </Select>
+  );
+}
+
+/** A role's model id field: any model the chosen provider offers, saved when it loses focus or on Enter. */
+function ModelIdInput({
+  view,
+  role,
+  onChange,
+}: {
+  view: AiSettingsView;
+  role: "director" | "operator";
+  onChange: (update: AiUpdate) => void;
+}): React.ReactElement {
+  const saved = role === "director" ? view.model : view.operatorModel;
+  const [draft, setDraft] = useState(saved);
   const commit = () => {
-    if (draft.trim() !== view.model) onChange({ provider: view.provider, model: draft.trim() });
+    if (draft.trim() === saved) return;
+    onChange(
+      role === "director" ? { provider: view.provider, model: draft.trim() } : { operatorModel: draft.trim() }
+    );
   };
+  const label = role === "director" ? copy.customModel : copy.customOperatorModel;
   return (
     <Input
-      aria-label={copy.customModel}
+      aria-label={label}
       className="w-64 font-mono"
       onBlur={commit}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit();
       }}
-      placeholder={view.defaultModel || copy.customModel}
+      placeholder={(role === "director" ? view.defaultModel : view.defaultOperatorModel) || label}
       size="sm"
       spellCheck={false}
       value={draft}
@@ -332,7 +383,7 @@ function ConnectionRow({
   );
 }
 
-/** The AI section: the model in use, and a row per provider to connect. */
+/** The AI section: the director and operator models in use, and a row per provider to connect. */
 export function AiSection({
   view,
   onViewChange,
@@ -343,6 +394,7 @@ export function AiSection({
   const [found, setFound] = useState<Partial<Record<AiProvider, string[]>>>({});
   if (!view) return null;
   const groups = modelGroups(view, found);
+  const operatorChoices = operatorModels(view, found);
 
   const change = async (update: AiUpdate) => {
     try {
@@ -362,15 +414,35 @@ export function AiSection({
         />
         <SettingsRow
           control={
+            <OperatorSelect models={operatorChoices} onChange={(update) => void change(update)} view={view} />
+          }
+          description={groups.length === 0 ? copy.noConnection : copy.operatorModelDescription}
+          title={copy.operatorModel}
+        />
+        <SettingsRow
+          control={
             <ModelIdInput
               // A new provider or a model picked above starts the field over.
               key={`${view.provider}:${view.model}`}
               onChange={(update) => void change(update)}
+              role="director"
               view={view}
             />
           }
           description={copy.customModelDescription}
           title={copy.customModel}
+        />
+        <SettingsRow
+          control={
+            <ModelIdInput
+              key={`${view.provider}:${view.operatorModel}`}
+              onChange={(update) => void change(update)}
+              role="operator"
+              view={view}
+            />
+          }
+          description={copy.customOperatorModelDescription}
+          title={copy.customOperatorModel}
         />
       </SettingsGroup>
       <SettingsGroup description={copy.connectionsDescription(view.file)} title={copy.connections}>

@@ -35,8 +35,9 @@ const copy = STUDIO_COPY.agent;
 const providerNames = STUDIO_COPY.settings.ai.providers;
 
 /**
- * The composer's model switch. It writes the studio's one AI setting, the same one Settings › AI edits, so a model
- * picked here is the one that plans boards too. It lists the models of each connected provider.
+ * The composer's model switch. It writes the director model, the same one Settings › AI edits, so a model picked
+ * here is the one that plans boards too; switching provider puts the operator back on that provider's default. It
+ * lists the models of each connected provider.
  */
 export function ModelPicker({ onOpenSettings }: { onOpenSettings: () => void }): React.ReactElement {
   const mac = useIsMac();

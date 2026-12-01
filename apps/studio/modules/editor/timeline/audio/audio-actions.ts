@@ -10,4 +10,6 @@ export type AudioActions = {
   setMuted: (trackIndex: number, muted: boolean) => void;
   setKeyframeEase: (clipId: string, keyframeIds: string[], ease: Ease) => void;
   deleteKeyframes: (clipId: string, keyframeIds: string[]) => void;
+  /** Re-places the auto sound effects from the current picture. */
+  refreshSoundEffects: () => void;
 };

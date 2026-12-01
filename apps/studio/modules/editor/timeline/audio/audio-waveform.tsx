@@ -1,10 +1,11 @@
 "use client";
 
+import type { BeatGrid } from "@coss/vaunt-engine/audio/beat-analysis";
 import { type WaveformPeaks, waveformColumns } from "@coss/vaunt-engine/audio/waveform-peaks";
 import type { AudioClip } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import { useTheme } from "next-themes";
 import type * as React from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PlaybackClock } from "../../player/playback-clock";
 import { useHeaderWidth } from "../track-header-width";
 import { visibleSpan } from "./visible-span";
@@ -17,7 +18,35 @@ type AudioWaveformProps = {
   height: number;
   pxPerSecond: number;
   clock: PlaybackClock;
+  /** Music's beats, drawn as faint ticks (downbeats stronger) when they're far enough apart to read. */
+  beats?: BeatGrid | null;
 };
+
+/** Ticks closer than this are noise, so beats give way to downbeats, then to nothing, as the timeline zooms out. */
+const MIN_TICK_SPACING_PX = 6;
+
+type Tick = { x: number; downbeat: boolean };
+
+/** The beat ticks inside the drawn span, in its pixels. */
+function beatTicks(
+  grid: BeatGrid,
+  trimStart: number,
+  pxPerSecond: number,
+  from: number,
+  spanWidth: number
+): Tick[] {
+  const beatPx = (60 / grid.bpm) * pxPerSecond;
+  if (beatPx * 4 < MIN_TICK_SPACING_PX) return [];
+  const showBeats = beatPx >= MIN_TICK_SPACING_PX;
+  const downbeats = new Set(grid.downbeats);
+  const ticks: Tick[] = [];
+  for (const at of showBeats ? grid.beats : grid.downbeats) {
+    const x = (at - trimStart) * pxPerSecond - from;
+    if (x < 0 || x > spanWidth) continue;
+    ticks.push({ x, downbeat: downbeats.has(at) });
+  }
+  return ticks;
+}
 
 function scrollParentOf(element: HTMLElement): HTMLElement | null {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -103,6 +132,7 @@ export function AudioWaveform({
   height,
   pxPerSecond,
   clock,
+  beats = null,
 }: AudioWaveformProps): React.ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const dimRef = useRef<HTMLCanvasElement>(null);
@@ -111,6 +141,10 @@ export function AudioWaveform({
   const { resolvedTheme } = useTheme();
   const from = span?.[0] ?? 0;
   const spanWidth = span ? span[1] - span[0] : 0;
+  const ticks = useMemo(
+    () => (beats ? beatTicks(beats, clip.trimStart, pxPerSecond, from, spanWidth) : []),
+    [beats, clip.trimStart, pxPerSecond, from, spanWidth]
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the colour is read from CSS, which the theme changes.
   useEffect(() => {
@@ -145,6 +179,19 @@ export function AudioWaveform({
             className="absolute inset-0 size-full overflow-visible"
             data-testid="audio-volume-curve"
             viewBox={`0 0 ${spanWidth} ${height}`}>
+            {ticks.map(({ x, downbeat }) => (
+              <line
+                className={downbeat ? "stroke-(--studio-audio-line)/45" : "stroke-(--studio-audio-line)/18"}
+                data-testid={downbeat ? "audio-downbeat" : "audio-beat"}
+                key={x}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+                x1={x}
+                x2={x}
+                y1={downbeat ? 0 : height * 0.55}
+                y2={height}
+              />
+            ))}
             <polyline
               className="fill-none stroke-(--studio-audio-line)"
               points={volumeCurvePoints(clip, from, from + spanWidth, pxPerSecond, height)}

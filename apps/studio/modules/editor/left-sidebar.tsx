@@ -13,6 +13,7 @@ import { MotionSection } from "./motion/motion-section";
 import type { PlaybackClock } from "./player/playback-clock";
 import { StoryboardPanel } from "./storyboard/storyboard-panel";
 import type { BoardGeneration } from "./storyboard/use-board-generation";
+import type { BragRun } from "./storyboard/use-brag-run";
 import type { StoryboardActions } from "./storyboard/use-storyboard-actions";
 import type { EditorState } from "./use-editor-state";
 import { STUDIO_COPY } from "@/modules/studio-copy";
@@ -29,6 +30,7 @@ export function LeftSidebar({
   storyboard,
   generation,
   agentBusy,
+  brag,
   onPlanWithAgent,
   visible,
 }: {
@@ -39,6 +41,8 @@ export function LeftSidebar({
   generation: BoardGeneration;
   /** The agent is answering; on an empty board that means it's drafting one. */
   agentBusy: boolean;
+  /** The brag director's run, which the storyboard starts and shows. */
+  brag?: BragRun;
   onPlanWithAgent: () => void;
   /** Whether the sidebar's column is open; closed, it stays mounted but stops fetching the asset listing. */
   visible: boolean;
@@ -52,6 +56,7 @@ export function LeftSidebar({
   // fetched afresh when the column opens again.
   const { assets, failed, refresh } = useProjectAssets(editor.project, visible);
   const files = (assets?.files ?? []).filter((file) => file.kind !== "audio");
+  const audioFiles = (assets?.files ?? []).filter((file) => file.kind === "audio");
 
   return (
     <>
@@ -84,11 +89,14 @@ export function LeftSidebar({
           <StoryboardPanel
             actions={storyboard}
             agentBusy={agentBusy}
+            audioFiles={audioFiles}
+            brag={brag}
             files={files}
             generation={generation}
             onAssetsChanged={refresh}
             onPlanWithAgent={onPlanWithAgent}
             projectId={editor.project.id}
+            theme={editor.project.settings.theme}
           />
         </TabsPanel>
         <TabsPanel className={cn(!open && "hidden")} value="assets">

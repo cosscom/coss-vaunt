@@ -13,7 +13,7 @@ import { hasAssetDrag } from "../assets/asset-drag";
 import { CLOSE_UP_SECTION_ID } from "../inspector/drift-section";
 import type { MotionDrop } from "../motion/motion-drag";
 import type { PlaybackClock } from "../player/playback-clock";
-import type { GenerationPlaceholder } from "../storyboard/generation-placeholders";
+import { type GenerationPlaceholder, pendingOverlaps } from "../storyboard/generation-placeholders";
 import { AddLaneMenu } from "./add-lane-menu";
 import { CloseUpLane } from "./close-up-lane";
 import { KeyframeLane } from "./keyframe-lane";
@@ -66,7 +66,11 @@ type VideoTrackRowProps = {
     keyframe: Keyframe,
     key: PropertyKey
   ) => void;
-  onMarqueePointerDown: (event: React.PointerEvent, kind: "clips" | "keyframes") => void;
+  onMarqueePointerDown: (
+    event: React.PointerEvent,
+    kind: "clips" | "keyframes",
+    onClick?: (additive: boolean) => void
+  ) => void;
   onDropFiles: (dataTransfer: DataTransfer, clientX: number) => void;
   onMotionDrop: (clipId: string, drop: MotionDrop) => void;
 };
@@ -76,11 +80,16 @@ function GeneratingPlaceholder({
   placeholder,
   left,
   width,
+  insetStart,
+  insetEnd,
   compact,
 }: {
   placeholder: GenerationPlaceholder;
   left: number;
   width: number;
+  /** Pixels at each end that a transition band covers, kept clear of the text like a clip's. */
+  insetStart: number;
+  insetEnd: number;
   compact: boolean;
 }): React.ReactElement {
   return (
@@ -90,9 +99,10 @@ function GeneratingPlaceholder({
       style={{ left, width }}>
       <div
         className={cn(
-          "flex size-full flex-col justify-between overflow-hidden rounded-md border border-dashed bg-muted/48 px-2 py-1.5",
+          "flex size-full flex-col justify-between overflow-hidden rounded-md border border-dashed bg-muted/48 py-1.5",
           compact && "justify-center py-0"
-        )}>
+        )}
+        style={{ paddingInlineStart: insetStart + 8, paddingInlineEnd: insetEnd + 8 }}>
         <span className="min-w-0 truncate font-medium text-muted-foreground text-xs leading-4">
           {placeholder.title}
         </span>
@@ -171,6 +181,11 @@ export function VideoTrackRow({
   const laneLabel = hasLanes ? toggleLabel : copy.noKeyframes;
   const visibilityLabel = track.hidden ? copy.trackHidden(track.name) : copy.trackVisible(track.name);
   const regions = transitionRegions(track);
+  const pending = pendingOverlaps(track.clips, placeholders);
+  const pendingPx = (id: string, side: "incomingId" | "outgoingId") => {
+    const overlap = pending.find((candidate) => candidate[side] === id);
+    return overlap ? (overlap.end - overlap.start) * pxPerSecond : 0;
+  };
   const overlapPx = (clipId: string, side: "clipId" | "outgoingClipId") => {
     const region = regions.find((candidate) => candidate[side] === clipId);
     return region ? (region.end - region.start) * pxPerSecond : 0;
@@ -259,8 +274,8 @@ export function VideoTrackRow({
             <TimelineClip
               clip={clip}
               compact={height < VIDEO_TRACK_HEIGHT_PX}
-              insetEnd={overlapPx(clip.id, "outgoingClipId")}
-              insetStart={overlapPx(clip.id, "clipId")}
+              insetEnd={overlapPx(clip.id, "outgoingClipId") || pendingPx(clip.id, "outgoingId")}
+              insetStart={overlapPx(clip.id, "clipId") || pendingPx(clip.id, "incomingId")}
               key={clip.id}
               left={toX(clip.start)}
               locked={locked}
@@ -274,6 +289,8 @@ export function VideoTrackRow({
           {placeholders.map((placeholder) => (
             <GeneratingPlaceholder
               compact={height < VIDEO_TRACK_HEIGHT_PX}
+              insetEnd={pendingPx(placeholder.nodeId, "outgoingId")}
+              insetStart={pendingPx(placeholder.nodeId, "incomingId")}
               key={placeholder.nodeId}
               left={toX(placeholder.start)}
               placeholder={placeholder}
@@ -281,6 +298,15 @@ export function VideoTrackRow({
             />
           ))}
         </div>
+        {pending.map((overlap) => (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-1.5 z-2 rounded-md border border-foreground/16 border-dashed bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--color-foreground)_10%,transparent)_0_1px,transparent_1px_6px)] bg-background"
+            data-testid="timeline-placeholder-transition"
+            key={`${overlap.outgoingId}:${overlap.incomingId}`}
+            style={{ left: toX(overlap.start), width: (overlap.end - overlap.start) * pxPerSecond }}
+          />
+        ))}
         {regions.map((region) => (
           <TransitionBand
             key={region.clipId}
@@ -362,7 +388,9 @@ export function VideoTrackRow({
               onContextMenu={() => {
                 if (!selectedLanes.includes(key)) onSelectLane(key, false);
               }}
-              onPointerDown={(event) => onMarqueePointerDown(event, "keyframes")}
+              onPointerDown={(event) =>
+                onMarqueePointerDown(event, "keyframes", (additive) => onSelectLane(key, additive))
+              }
               selected={selectedLanes.includes(key)}>
               <KeyframeLane
                 clip={laneClip}

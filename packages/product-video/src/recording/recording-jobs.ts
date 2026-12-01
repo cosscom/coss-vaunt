@@ -22,6 +22,11 @@ export function recordingJobKey({
   return `${projectId}/${clipId}/${theme}`;
 }
 
+/** A clip's element measuring job; one per clip, whatever the theme, since it updates every take it can. */
+export function measureJobKey({ projectId, clipId }: { projectId: string; clipId: string }): string {
+  return `${projectId}/${clipId}/measure`;
+}
+
 /** Starts the record CLI as a child process unless the same recording is already running. */
 export function startRecordingJob({
   repoRoot,
@@ -30,6 +35,7 @@ export function startRecordingJob({
   clipId,
   theme,
   force,
+  measure = false,
 }: {
   repoRoot: string;
   studioRoot: string;
@@ -37,8 +43,10 @@ export function startRecordingJob({
   clipId: string;
   theme: "light" | "dark";
   force: boolean;
+  /** Measures the clip's isolated elements into its takes instead of recording; see `measureClipElements`. */
+  measure?: boolean;
 }): { started: boolean } {
-  const key = recordingJobKey({ projectId, clipId, theme });
+  const key = measure ? measureJobKey({ projectId, clipId }) : recordingJobKey({ projectId, clipId, theme });
   if (jobs.get(key)?.finished === false) return { started: false };
 
   const job: Job = { events: [], listeners: new Set(), finished: false };
@@ -59,6 +67,7 @@ export function startRecordingJob({
     "--root",
     studioRoot,
     ...(force ? ["--force"] : []),
+    ...(measure ? ["--measure"] : []),
   ];
   const cli = engineCliCommand(repoRoot, "record");
   const child = spawn(cli.command, [...cli.args, ...args], {

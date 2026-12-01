@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import { directShots, shotsFromBeats } from "../catalogues/camera-shots/direct-shots";
 import { getTextEffect, listTextEffects } from "../catalogues/text-effects/text-effect-catalogue";
 import { probeMedia } from "../imports/media-probe";
 import { mediaTypeOf } from "../imports/media-types";
@@ -32,6 +33,7 @@ export async function pickTextEffect(node: NodeOf<"text">, model?: StudioModel):
   const ids = effects.map((effect) => effect.id);
   const { value } = await runUntilSubmitted({
     model,
+    role: "director",
     effort: "low",
     maxSteps: 2,
     system: `Pick the text animation that best fits a title card in a short product video. Call pickEffect with one id.\n${effects
@@ -56,6 +58,7 @@ export async function writeTextWords(
 ): Promise<string> {
   const { value } = await runUntilSubmitted({
     model,
+    role: "director",
     effort: "low",
     maxSteps: 2,
     system: `Write the words for one title card in a short product video. Keep it to one short line (at most 8 words), in sentence case, with no quotes or emoji. Call writeWords with them.`,
@@ -117,17 +120,22 @@ export function recordingClipForNode(
   }: { actions: Action[]; clipId?: string; startFrom?: string; duration?: number; clockTime?: string }
 ): Clip {
   const clip = createRecordingClip({ name: node.title, route: node.route, duration });
+  const source = {
+    kind: "recording" as const,
+    route: node.route,
+    actions,
+    startFrom: startFrom ? { clipId: startFrom } : undefined,
+    clockTime,
+  };
+  // Every recording gets a directed camera: the director's beats when the scene has them, else the auto plan.
+  const directed = { duration, source };
+  const shots = node.shots ? shotsFromBeats(node.shots, directed) : directShots(directed);
   return clipSchema.parse({
     ...clip,
     id: clipId ?? clip.id,
     storyboardNodeId: node.id,
-    source: {
-      kind: "recording",
-      route: node.route,
-      actions,
-      startFrom: startFrom ? { clipId: startFrom } : undefined,
-      clockTime,
-    },
+    source,
+    shots,
   });
 }
 

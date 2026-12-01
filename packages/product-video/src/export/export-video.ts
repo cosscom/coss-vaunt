@@ -11,7 +11,7 @@ import { type ExportSettings, exportSize, ffmpegExportArgs } from "./export-sett
 /** The render page exposes this; see `apps/studio/modules/render/render-view.tsx`. */
 type RenderApi = {
   duration: number;
-  renderFrame: (time: number) => Promise<void>;
+  renderFrame: (time: number, fps?: number) => Promise<void>;
   renderAudio: () => Promise<string | null>;
 };
 
@@ -93,8 +93,9 @@ export async function exportVideo({
     for (let frame = 0; frame < frameCount; frame++) {
       if (signal?.aborted) throw new Error("Export cancelled");
       await page.evaluate(
-        (time) => (window as unknown as { __studioRender: RenderApi }).__studioRender.renderFrame(time),
-        frame / settings.fps
+        ([time, fps]) =>
+          (window as unknown as { __studioRender: RenderApi }).__studioRender.renderFrame(time, fps),
+        [frame / settings.fps, settings.fps] as const
       );
       const png = await page.screenshot({ type: "png", animations: "disabled", caret: "hide" });
       if (!ffmpeg.stdin.write(png)) await once(ffmpeg.stdin, "drain");

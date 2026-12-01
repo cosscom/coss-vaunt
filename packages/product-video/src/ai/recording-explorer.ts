@@ -237,6 +237,7 @@ export async function exploreRecording({
     await reset();
     const { value, usage } = await runUntilSubmitted({
       model,
+      role: "operator",
       system: recordingExplorerSystemPrompt({ route: node.route, appNotes, signedIn: login !== null }),
       prompt: recordingExplorerUserPrompt({ node, previous, brief }),
       tools,

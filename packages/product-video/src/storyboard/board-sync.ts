@@ -1,3 +1,4 @@
+import { directShots, shotsFromBeats } from "../catalogues/camera-shots/direct-shots";
 import {
   BOARD_NODE_SIZE,
   BOARD_ROW_GAP,
@@ -252,6 +253,25 @@ function inBoardOrder<T extends { id: string }>(original: readonly T[], items: T
   );
 }
 
+/**
+ * A recording scene whose camera beats changed on the board re-directs its clip: the beats laid onto its actions,
+ * or the auto-director's plan when they were cleared. Its media doesn't change, so nothing records again.
+ */
+function withSceneShots(project: Project, previous: Board, board: Board): Project {
+  const oldNodes = new Map(previous.nodes.map((node) => [node.id, node]));
+  let next = project;
+  for (const node of board.nodes) {
+    const was = oldNodes.get(node.id);
+    if (node.kind !== "recording" || was?.kind !== "recording") continue;
+    if (JSON.stringify(was.shots) === JSON.stringify(node.shots)) continue;
+    const clip = clipsByNode(next).get(node.id);
+    if (!clip || clip.source.kind !== "recording") continue;
+    const shots = node.shots ? shotsFromBeats(node.shots, clip) : directShots(clip);
+    next = updateClip(next, clip.id, (current) => ({ ...current, shots }));
+  }
+  return next;
+}
+
 /** Sets the cut into `toId` from `fromId` when `fromId`'s clip is the one before it on its track. */
 function setSceneTransition(project: Project, fromId: string, toId: string, edge: Transition): Project {
   const location = findClipLocation(project, toId);
@@ -479,6 +499,7 @@ export function applyBoardEdits(
       continue;
     next = setClipDuration(next, clip.id, node.duration);
   }
+  next = withSceneShots(next, previous, board);
   const oldEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
   for (const edge of board.edges) {
     const was = oldEdges.get(edge.id);

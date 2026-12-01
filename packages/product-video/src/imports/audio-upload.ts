@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { ensureBeatGrid } from "../audio/beat-grid-file";
 import { computePeaks, PEAKS_SAMPLE_RATE, peaksFilePath } from "../audio/waveform-peaks";
 import { vauntTool } from "../setup/vaunt-bin";
 import { type AudioClip, audioClipSchema } from "../storyboard/storyboard-schema";
@@ -102,7 +103,8 @@ async function ffmpeg(args: string[], signal: AbortSignal | undefined, failure: 
 
 /**
  * Streams an uploaded audio file into the project's `imports/`, checks it with ffprobe, re-encodes what
- * browsers can't all decode, and writes its waveform peaks to `<file>.peaks.json` beside it.
+ * browsers can't all decode, and writes its waveform peaks to `<file>.peaks.json` beside it (and, for music,
+ * its beat grid to `<file>.beats.json`).
  */
 export async function importUploadedAudio({
   projectDir,
@@ -163,6 +165,8 @@ export async function importUploadedAudio({
     const audioClip = audioClipFromProbe({ id: randomUUID(), name, file: relative, probe });
     await writeFile(path.join(projectDir, peaksFilePath(relative)), JSON.stringify(peaks));
     await rename(source, path.join(projectDir, relative));
+    // Music gets its beat grid now, so cuts can snap to it straight away; it's lazily made later otherwise.
+    if (audioClip.kind === "music") await ensureBeatGrid({ projectDir, file: relative, signal });
     return { audioClip, conversion };
   } finally {
     await Promise.all([partial, converted, pcm].map((file) => rm(file, { force: true })));

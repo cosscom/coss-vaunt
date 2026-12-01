@@ -13,8 +13,11 @@ import { encodeWav } from "./wav-encoding";
 /** What the exporter's headless browser calls, frame by frame. */
 export type StudioRenderApi = {
   duration: number;
-  /** Resolves once the frame for `time` is fully on screen: media loaded, stage drawn, text painted. */
-  renderFrame: (time: number) => Promise<void>;
+  /**
+   * Resolves once the frame for `time` is fully on screen: media loaded, stage drawn, text painted. `fps` is
+   * the export's frame rate, which sets the look's shutter and grain frames (the project's when absent).
+   */
+  renderFrame: (time: number, fps?: number) => Promise<void>;
   /** The mixed soundtrack as a base64 WAV, or null without audio. */
   renderAudio: () => Promise<string | null>;
 };
@@ -61,8 +64,9 @@ export function RenderView({
     const duration = projectDuration(project);
     window.__studioRender = {
       duration,
-      async renderFrame(next) {
+      async renderFrame(next, fps) {
         setTime(next);
+        renderer.setFrameRate(fps ?? null);
         await renderer.prepare(next);
         renderer.render(next, false);
         await document.fonts.ready;

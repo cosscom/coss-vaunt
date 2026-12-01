@@ -6,6 +6,7 @@ import {
   type GenerationEvent,
   isGenerationEnd,
   parseGenerationEvent,
+  STOPPED_MESSAGE,
 } from "./generation-events";
 
 type Job = {
@@ -17,7 +18,7 @@ type Job = {
   emit: (event: GenerationEvent) => void;
 };
 
-export const STOPPED_MESSAGE = "Stopped";
+export { STOPPED_MESSAGE };
 
 /** Lives on globalThis so a dev-server module reload doesn't lose track of a running generation. */
 const registry = globalThis as { __studioGenerationJobs?: Map<string, Job> };

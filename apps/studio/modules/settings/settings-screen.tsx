@@ -173,7 +173,8 @@ export function SettingsScreen({
     setTheme("system");
     try {
       await updateAppearance(DEFAULT_APPEARANCE);
-      if (aiView?.model) setAiView(await saveAiSettings({ model: "" }));
+      if (aiView?.model || aiView?.operatorModel)
+        setAiView(await saveAiSettings({ model: "", operatorModel: "" }));
       toastManager.add({ type: "success", title: copy.restored });
     } catch {
       toastManager.add({ type: "error", title: copy.restoreFailed });

@@ -15,7 +15,14 @@ export const AI_PROVIDERS = [
 ] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
-/** Planning boards and scripting recordings are structured work with tools, so each provider gets its strongest model. */
+/**
+ * The two jobs the studio gives a model. The director plans the storyboard, the camera and the agent's replies; the
+ * operator drives a browser through the app and writes the recording's action script.
+ */
+export const MODEL_ROLES = ["director", "operator"] as const;
+export type ModelRole = (typeof MODEL_ROLES)[number];
+
+/** The director's default: planning a board is structured work with tools, so each provider gets its strongest model. */
 export const DEFAULT_MODELS: Record<AiProvider, string> = {
   anthropic: "claude-opus-5-5",
   openai: "gpt-5",
@@ -27,6 +34,24 @@ export const DEFAULT_MODELS: Record<AiProvider, string> = {
   gateway: "anthropic/claude-opus-5-5",
   compatible: "",
 };
+
+/**
+ * The operator's default where the provider has an obvious smaller, faster model: exploring an app is many short
+ * tool calls. Providers without one run the operator on the director's model.
+ */
+export const DEFAULT_OPERATOR_MODELS: Partial<Record<AiProvider, string>> = {
+  anthropic: "claude-haiku-5-5",
+  openai: "gpt-5-mini",
+  google: "gemini-2.5-flash",
+  xai: "grok-4-fast-reasoning",
+  openrouter: "anthropic/claude-haiku-5.5",
+  gateway: "anthropic/claude-haiku-5-5",
+};
+
+/** The operator model when none is saved: the provider's small default, else the director's model. */
+export function defaultOperatorModel(provider: AiProvider, directorModel: string): string {
+  return DEFAULT_OPERATOR_MODELS[provider] ?? directorModel;
+}
 
 /** The models the pickers offer for each provider; Settings still takes any model id. */
 export const MODEL_CHOICES: Record<AiProvider, readonly { id: string; label: string }[]> = {
@@ -60,12 +85,14 @@ export const MODEL_CHOICES: Record<AiProvider, readonly { id: string; label: str
   ],
   openrouter: [
     { id: "anthropic/claude-opus-5.5", label: "Opus 5.5" },
+    { id: "anthropic/claude-haiku-5.5", label: "Haiku 5.5" },
     { id: "openai/gpt-5", label: "GPT-5" },
     { id: "google/gemini-3-pro-preview", label: "Gemini 3 Pro" },
   ],
   gateway: [
     { id: "anthropic/claude-opus-5-5", label: "Opus 5.5" },
     { id: "anthropic/claude-sonnet-5-5", label: "Sonnet 5.5" },
+    { id: "anthropic/claude-haiku-5-5", label: "Haiku 5.5" },
     { id: "openai/gpt-5", label: "GPT-5" },
   ],
   // Whatever the local server has pulled; the model is typed in Settings.
@@ -94,8 +121,13 @@ export type AiConnection = { source: "env" | "saved"; hint: string };
 /** What Settings shows; keys never leave the server, only where each one comes from. */
 export type AiSettingsView = {
   provider: AiProvider;
+  /** The saved director model, empty for the provider's default. */
   model: string;
   defaultModel: string;
+  /** The saved operator model, empty for its default. */
+  operatorModel: string;
+  /** What the operator runs when none is saved: the provider's small model, else the director's model. */
+  defaultOperatorModel: string;
   /** Null when the provider can't be called yet. `compatible` is connected once it has a base URL. */
   connections: Record<AiProvider, AiConnection | null>;
   /** The OpenAI-compatible server's base URL, empty when none is set. */

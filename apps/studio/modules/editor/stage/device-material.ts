@@ -1,4 +1,4 @@
-import { ShaderMaterial, type Texture, Vector2 } from "three";
+import { ShaderMaterial, type Texture, Vector2, Vector4 } from "three";
 
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
@@ -23,6 +23,9 @@ uniform vec2 size;
 uniform float radius;
 uniform float opacity;
 uniform float blur;
+uniform float soften;
+uniform float dim;
+uniform vec4 uvRect;
 uniform float reflection;
 uniform float floorY;
 uniform float fadeHeight;
@@ -47,8 +50,21 @@ vec4 sampleRaw(vec2 uv, float blur) {
   return color;
 }
 
+// A wider, even disc of taps for an isolated element's backdrop, which stays soft for seconds rather than a cut.
+vec4 sampleSoft(vec2 uv, float amount) {
+  vec2 spread = vec2(amount * 0.03) * vec2(size.y / size.x, 1.0);
+  float bias = amount * 4.0;
+  vec4 color = texture2D(map, uv, bias);
+  for (int i = 1; i < 24; i++) {
+    float t = float(i) / 24.0;
+    float angle = float(i) * 2.39996323;
+    color += texture2D(map, uv + vec2(cos(angle), sin(angle)) * spread * sqrt(t), bias);
+  }
+  return color / 24.0;
+}
+
 vec4 sampleFrame(vec2 uv, float blur) {
-  vec4 color = sampleRaw(uv, blur);
+  vec4 color = soften > 0.0 && soften >= blur ? sampleSoft(uv, soften) : sampleRaw(uv, blur);
   return decodeSrgb ? sRGBTransferEOTF(color) : color;
 }
 
@@ -64,7 +80,8 @@ void main() {
     frameBlur = max(blur, min(1.0, 0.1 + height * 0.9));
   }
   if (alpha <= 0.002) discard;
-  gl_FragColor = vec4(sampleFrame(vUv, frameBlur).rgb, alpha);
+  vec3 color = sampleFrame(uvRect.xy + vUv * uvRect.zw, frameBlur).rgb * (1.0 - dim);
+  gl_FragColor = vec4(color, alpha);
   #include <colorspace_fragment>
 }
 `;
@@ -75,6 +92,12 @@ export type DeviceUniforms = {
   radius: { value: number };
   opacity: { value: number };
   blur: { value: number };
+  /** The softer blur an isolated element's backdrop takes, 0 → 1; the larger of it and `blur` draws. */
+  soften: { value: number };
+  /** Darkens the picture, 0 → 1. */
+  dim: { value: number };
+  /** The part of the texture drawn, as UV x, y, width, height: all of it for a device, a crop for an isolate. */
+  uvRect: { value: Vector4 };
   /** Below 0 for the device itself; else the reflection's opacity at the floor. */
   reflection: { value: number };
   floorY: { value: number };
@@ -89,6 +112,9 @@ export function createDeviceMaterial(): ShaderMaterial & { uniforms: DeviceUnifo
     radius: { value: 0 },
     opacity: { value: 1 },
     blur: { value: 0 },
+    soften: { value: 0 },
+    dim: { value: 0 },
+    uvRect: { value: new Vector4(0, 0, 1, 1) },
     reflection: { value: -1 },
     floorY: { value: 0 },
     fadeHeight: { value: 1 },
