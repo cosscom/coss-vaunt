@@ -77,6 +77,16 @@ describe("patchScene", () => {
     expect("node" in result && result.node).not.toHaveProperty("effect");
   });
 
+  it("sets a recording scene's camera beats, and clears them with null for the auto-director", () => {
+    const shots = [{ kind: "hero-orbit" as const }, { kind: "push-in" as const, action: 2 }];
+    const set = patchScene(BOARD, "ask", { shots });
+    expect("node" in set && set.node).toMatchObject({ shots });
+    const directed = { ...BOARD, nodes: [HOOK, { ...ASK, shots }, REPLY, END] };
+    const cleared = patchScene(directed, "ask", { shots: null });
+    expect("node" in cleared && cleared.node).not.toHaveProperty("shots");
+    expect(patchScene(BOARD, "hook", { shots })).toHaveProperty("error");
+  });
+
   it("holds the patch to the draft rules", () => {
     const error = (patch: Parameters<typeof patchScene>[2], id = "ask") => {
       const result = patchScene(BOARD, id, patch);
@@ -86,7 +96,7 @@ describe("patchScene", () => {
     expect(error({ effect: "nope" }, "hook")).toContain("isn't a text effect");
     expect(error({ duration: 61 })).toContain("at most 60 s");
     expect(error({ words: "Hi" })).toBe(
-      "“Ask” is a recording scene, which has no words. It takes title, notes, duration, route, startFrom."
+      "“Ask” is a recording scene, which has no words. It takes title, notes, duration, route, startFrom, shots."
     );
     expect(error({ startFrom: "previous" })).toContain("has no recording before it");
     expect(error({ title: "" })).toContain("title");

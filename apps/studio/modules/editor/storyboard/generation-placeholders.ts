@@ -90,3 +90,30 @@ export function generationLayout(
   }
   return { placeholders, shifts };
 }
+
+/** Where a placeholder overlaps the clip or placeholder next to it: the transition the landed scenes will have. */
+export type PendingOverlap = { start: number; end: number; outgoingId: string; incomingId: string };
+
+/**
+ * The overlaps that involve a placeholder, between neighbours on the track in time order (ids are clip ids and
+ * placeholder node ids). Overlaps between two clips are the track's own transitions, drawn already.
+ */
+export function pendingOverlaps(
+  clips: ReadonlyArray<{ id: string; start: number; duration: number }>,
+  placeholders: readonly GenerationPlaceholder[]
+): PendingOverlap[] {
+  if (placeholders.length === 0) return [];
+  const spans = [
+    ...clips.map((clip) => ({ id: clip.id, start: clip.start, end: clipEnd(clip), pending: false })),
+    ...placeholders.map((p) => ({ id: p.nodeId, start: p.start, end: p.start + p.duration, pending: true })),
+  ].sort((a, b) => a.start - b.start);
+  const overlaps: PendingOverlap[] = [];
+  for (const [index, incoming] of spans.entries()) {
+    const outgoing = spans[index - 1];
+    if (!outgoing || (!outgoing.pending && !incoming.pending)) continue;
+    const end = Math.min(outgoing.end, incoming.end);
+    if (end - incoming.start <= EPSILON) continue;
+    overlaps.push({ start: incoming.start, end, outgoingId: outgoing.id, incomingId: incoming.id });
+  }
+  return overlaps;
+}

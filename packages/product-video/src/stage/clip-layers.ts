@@ -1,9 +1,16 @@
 import { applyEase, evaluateClipProperties, type PropertyValues } from "../storyboard/property-evaluation";
 import { PROPERTY_KEYS, PROPERTY_SPECS } from "../storyboard/property-specs";
-import type { ActiveClip } from "../storyboard/track-resolution";
-import type { Size } from "./camera-rig";
+import { type ActiveClip, mediaTime } from "../storyboard/track-resolution";
+import { fitFrameWorldSize, type Size } from "./camera-rig";
 import { aimPan, driftView } from "./clip-drift";
-import { CLOSE_UP_FOLLOW_SECONDS, type CursorSource, cursorFocusAt, withBlurOnCursor } from "./cursor-focus";
+import {
+  attentionFocusAt,
+  CLOSE_UP_FOLLOW_SECONDS,
+  type FocusSource,
+  withBlurOnAttention,
+} from "./cursor-focus";
+import { applyShotPose, directedPoseAt } from "./shot-camera";
+import { shotTargetAt } from "./shot-targets";
 
 /** One clip to draw, bottom first, with its transition folded into plain render parameters. */
 export type ClipLayer = {
@@ -40,22 +47,53 @@ function blendView(
 export type LayerSizes = {
   frame: Size;
   deviceFor: (clipId: string) => Size | null;
-  /** The clip's recorded cursor, for a close-up or blur that follows it. */
-  cursorFor?: (clipId: string) => CursorSource | null;
+  /** The clip's recorded cursor and attention track, for a close-up or blur that follows them. */
+  focusFor?: (clipId: string) => FocusSource | null;
 };
 
+/** How far past the device's edge a shot may pan, as a fraction of the frame: a sliver of bezel reads as depth. */
+const SHOT_PAN_SLACK = 0.04;
+
+/** The clip's view with its directed camera shots on top (see `shot-camera.ts`); `view` itself without any. */
+function withShots(
+  entry: ActiveClip,
+  view: PropertyValues,
+  source: FocusSource | null | undefined,
+  sizes: LayerSizes | undefined
+): PropertyValues {
+  const { clip, localTime } = entry;
+  if (!clip.shots?.length) return view;
+  const device = sizes?.deviceFor(clip.id);
+  const frame = sizes?.frame;
+  const pose = directedPoseAt(clip.shots, clip.duration, localTime, {
+    targetAt: (shot, time) => shotTargetAt(clip, source, shot, time),
+    aim: (point) => (device && frame ? aimPan(point, device, frame, view.fov) : { panX: 0, panY: 0 }),
+  });
+  if (!pose) return view;
+  if (!device || !frame) return applyShotPose(view, pose);
+  const fit = fitFrameWorldSize(device, frame, view.fov);
+  const halfX = device.width / fit.width / 2;
+  const halfY = device.height / fit.height / 2;
+  return applyShotPose(view, pose, (zoom) => ({
+    x: Math.max(0, halfX - 0.5 / zoom) + SHOT_PAN_SLACK,
+    y: Math.max(0, halfY - 0.5 / zoom) + SHOT_PAN_SLACK,
+  }));
+}
+
 function ownView(entry: ActiveClip, sizes: LayerSizes | undefined): PropertyValues {
-  const cursor = sizes?.cursorFor?.(entry.clip.id);
-  const own = withBlurOnCursor(
+  const source = sizes?.focusFor?.(entry.clip.id);
+  const takeTime = mediaTime(entry.clip, entry.localTime);
+  const keyed = withBlurOnAttention(
     entry.clip,
     evaluateClipProperties(entry.clip, entry.localTime),
-    entry.localTime,
-    cursor
+    takeTime,
+    source
   );
+  const own = withShots(entry, keyed, source, sizes);
   const drift = entry.clip.drift;
   if (!drift) return own;
   const followed =
-    drift.followCursor && cursor ? cursorFocusAt(cursor, entry.localTime, CLOSE_UP_FOLLOW_SECONDS) : null;
+    drift.followCursor && source ? attentionFocusAt(source, takeTime, CLOSE_UP_FOLLOW_SECONDS) : null;
   const focus = followed ?? drift.focus;
   const device = sizes?.deviceFor(entry.clip.id);
   const aim = device && sizes ? aimPan(focus, device, sizes.frame, own.fov) : { panX: 0, panY: 0 };

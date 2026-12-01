@@ -6,6 +6,7 @@ import { BackgroundPicker } from "./background-picker";
 import { InspectorNumberRow } from "./inspector-number-row";
 import { InspectorSection } from "./inspector-section";
 import { InspectorSwitchRow } from "./inspector-switch-row";
+import { LookSection } from "./look-section";
 import { STUDIO_COPY } from "@/modules/studio-copy";
 
 const copy = STUDIO_COPY.inspector;
@@ -57,6 +58,7 @@ export function ProjectSections({ settings, onSettingsChange }: ProjectSectionsP
           onCheckedChange={(plinth) => setDevice({ plinth })}
         />
       </InspectorSection>
+      <LookSection look={settings.look} onChange={(look) => onSettingsChange({ look })} />
     </>
   );
 }

@@ -138,6 +138,7 @@ export function withFreshFirstRecording(order: readonly BoardNode[]): BoardNode[
 
 const modelPlanner: BoardPlanner = async ({ system, prompt, check }) => {
   const { value } = await runUntilSubmitted({
+    role: "director",
     system,
     prompt,
     maxSteps: MAX_DRAFT_STEPS,
@@ -166,6 +167,7 @@ export async function draftBoard({
   pages,
   appNotes = "",
   totalSeconds,
+  direction,
   board,
   planner = modelPlanner,
 }: {
@@ -175,6 +177,8 @@ export async function draftBoard({
   appNotes?: string;
   /** A length the author asked for; without one the video runs as long as its scenes need. */
   totalSeconds?: number;
+  /** Rules for this kind of video from the studio, not the author (see `boardDraftSystemPrompt`). */
+  direction?: string;
   board?: Board;
   planner?: BoardPlanner;
 }): Promise<DraftedBoard> {
@@ -182,7 +186,7 @@ export async function draftBoard({
     .filter((effect) => effect.visible)
     .map((effect) => ({ id: effect.id, description: effect.description }));
   const draft = await planner({
-    system: boardDraftSystemPrompt({ pages, appNotes, effects, totalSeconds }),
+    system: boardDraftSystemPrompt({ pages, appNotes, effects, totalSeconds, direction }),
     prompt: boardDraftUserPrompt({ prompt, board }),
     check: (candidate) => repairBoardDraft(candidate, { existing: board }).errors,
   }).catch((error: unknown) => {

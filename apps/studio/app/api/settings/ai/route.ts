@@ -14,8 +14,8 @@ export async function GET(): Promise<Response> {
 }
 
 /**
- * Body: `{ provider?, model?, keys?, baseUrl? }`. A provider absent from `keys` keeps its saved key and null removes
- * it; the same for `baseUrl`.
+ * Body: `{ provider?, model?, operatorModel?, keys?, baseUrl? }`; `model` is the director's. A provider absent from
+ * `keys` keeps its saved key and null removes it; the same for `baseUrl`.
  */
 export async function PUT(request: Request): Promise<Response> {
   const parsed = aiSettingsUpdateSchema.safeParse(await request.json().catch(() => null));

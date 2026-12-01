@@ -277,6 +277,48 @@ describe("syncBoard", () => {
     expect(after.storyboard?.edges[0]).toMatchObject({ transition: "crossfade", transitionSeconds: 0.5 });
   });
 
+  it("re-directs a recording's camera when its scene's shots change on the board, without recording again", () => {
+    const recording: Clip = {
+      ...createRecordingClip({ name: "Rec", route: "/", duration: 8 }),
+      id: "rec",
+      source: {
+        kind: "recording",
+        route: "/",
+        actions: [
+          { kind: "click", at: 2, target: "#a" },
+          { kind: "click", at: 5, target: "#b" },
+        ],
+      },
+    };
+    const before = synced(project([recording]));
+    const withBeats = editAfter(before, (current) => ({
+      ...current,
+      storyboard: {
+        ...(current.storyboard as Board),
+        nodes: (current.storyboard?.nodes ?? []).map((node) =>
+          node.kind === "recording" ? { ...node, shots: [{ kind: "hero-orbit" as const }] } : node
+        ),
+      },
+    }));
+    const clip = withBeats.videoTracks[0].clips[0];
+    expect(clip.shots?.map((shot) => shot.kind)).toEqual(["hero-orbit"]);
+    expect(clip.source).toEqual(recording.source);
+    expect(projectSchema.safeParse(withBeats).success).toBe(true);
+
+    const cleared = editAfter(withBeats, (current) => ({
+      ...current,
+      storyboard: {
+        ...(current.storyboard as Board),
+        nodes: (current.storyboard?.nodes ?? []).map((node) => {
+          if (node.kind !== "recording") return node;
+          const { shots: _shots, ...rest } = node;
+          return rest;
+        }),
+      },
+    }));
+    expect(cleared.videoTracks[0].clips[0].shots?.map((shot) => shot.kind)).toContain("push-in");
+  });
+
   it("lets a timeline-only edit through untouched apart from the board", () => {
     const before = synced(project([textClip("a", 0, 2)]));
     const after = editAfter(before, (current) => setClipDuration(current, "a", 1));

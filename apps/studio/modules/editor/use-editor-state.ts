@@ -325,6 +325,11 @@ export function useEditorState(initialProject: Project, clock: PlaybackClock) {
     hasValue: valueClipboard !== null,
     importing: media.importing,
     edit: (update: (current: Project) => Project, group?: string) => edit(update, group),
+    /** The latest project, edits included, for work that awaits between edits (a brag run) and can't wait a render. */
+    current: () => latest.current.present,
+    /** An edit from a long-running job (a brag run); `replace` as for `editBoard`. Refusals say why in a toast. */
+    editProject: (update: (current: Project) => Project, { replace = false } = {}) =>
+      edit(update, undefined, { report: true, replace }),
     /** A board action that changes the project (a reorder), saying in a toast when it can't. */
     editScenes: (update: (current: Project) => Project) => edit(update, undefined, { report: true }),
     editClip,

@@ -8,8 +8,10 @@ import { PanelHeader } from "../panel-header";
 import type { PlaybackClock } from "../player/playback-clock";
 import type { EditorState } from "../use-editor-state";
 import { BlurSection } from "./blur-section";
+import { CameraShotsSection } from "./camera-shots-section";
 import { ClipSection } from "./clip-section";
 import { DriftSection } from "./drift-section";
+import { IsolateSection } from "./isolate-section";
 import { ProjectSections } from "./project-sections";
 import { PropertyGroupSection } from "./property-group-section";
 import { SectionResetButton } from "./section-reset-button";
@@ -78,7 +80,9 @@ export function InspectorPanel({
               group="camera"
               title={copy.camera}
             />
+            {clip.source.kind === "text" ? null : <CameraShotsSection clip={clip} editor={editor} />}
             {clip.source.kind === "text" ? null : <DriftSection clip={clip} editor={editor} />}
+            <IsolateSection clip={clip} editor={editor} key={`isolate-${clip.id}`} />
             {clip.source.kind === "text" ? null : (
               <BlurSection clip={clip} clock={clock} editor={editor} onEditingChange={onBlurEditingChange} />
             )}

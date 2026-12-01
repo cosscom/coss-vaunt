@@ -5,10 +5,11 @@ import {
   MAX_CLIP_SECONDS,
   MAX_RECORDING_SECONDS,
   MAX_TRANSITION_SECONDS,
+  SHOT_KINDS,
   TRANSITION_KINDS,
 } from "./storyboard-limits";
 
-export { MAX_CLIP_SECONDS, MAX_RECORDING_SECONDS, MAX_TRANSITION_SECONDS, TRANSITION_KINDS };
+export { MAX_CLIP_SECONDS, MAX_RECORDING_SECONDS, MAX_TRANSITION_SECONDS, SHOT_KINDS, TRANSITION_KINDS };
 
 const id = z.string().min(1);
 const seconds = z.number().min(0);
@@ -76,6 +77,76 @@ export const driftSchema = z.object({
   followCursor: z.boolean().optional(),
 });
 
+/**
+ * What a camera shot looks at: the recording's attention track (the caret, a click, the moving cursor), where the
+ * eye is just after one of the clip's actions, or a fixed point on the media (fractions of its half-size, y down).
+ */
+export const shotTargetSchema = z.union([
+  z.literal("attention"),
+  /** The clip's isolated element while it's lifted out (see `isolateSchema`); the attention track otherwise. */
+  z.literal("isolate"),
+  z.object({ actionIndex: z.number().int().min(0) }),
+  z.object({ x: z.number().min(-1).max(1), y: z.number().min(-1).max(1) }),
+]);
+
+/**
+ * A camera move over part of a clip, in clip-local seconds, evaluated at render time on top of the clip's
+ * keyframes (see `stage/shot-camera.ts`). Consecutive shots hand off without jumps; one that starts before the
+ * last ends crossfades with it.
+ */
+export const shotSchema = z
+  .object({
+    kind: z.enum(SHOT_KINDS),
+    start: seconds,
+    end: z.number().positive(),
+    /** Absent looks at the attention track. */
+    target: shotTargetSchema.optional(),
+    /** 1 is the catalogue's tuning; 0 holds the previous framing, 2 doubles every move. */
+    intensity: z.number().min(0).max(2).optional(),
+  })
+  .refine((shot) => shot.end > shot.start, { message: "A shot ends after it starts", path: ["end"] });
+
+/** What happens to the rest of the app while an element is isolated; each 0 → 1. */
+export const isolateBackdropSchema = z.object({
+  /** Darkens the device. */
+  dim: z.number().min(0).max(1),
+  /** Softens the device, as if out of focus. */
+  blur: z.number().min(0).max(1),
+  /** Pushes the device away from the camera. */
+  recede: z.number().min(0).max(1),
+});
+
+/** What an isolate leaves out; see `stage/isolate.ts` for how each value draws. */
+export const ISOLATE_DEFAULTS = {
+  scale: 1.15,
+  lift: 1,
+  backdrop: { dim: 0.55, blur: 0.6, recede: 0.5 },
+} as const;
+
+/**
+ * One element of a recording (a chat panel, a card) lifted out of the app over part of the clip, in clip-local
+ * seconds: it's cropped from the same recorded frame, comes toward the camera and grows while the rest of the app
+ * dims, softens and falls back. The recorder logs the selector's rect per frame, so the element is followed as it
+ * moves or grows; it isn't in the capture hash, so changing it never re-records frames.
+ */
+export const isolateSchema = z
+  .object({
+    selector: z.string().trim().min(1),
+    start: seconds,
+    end: z.number().positive(),
+    /** Size of the lifted element against its place in the app; absent is `ISOLATE_DEFAULTS.scale`. */
+    scale: z.number().min(0.5).max(3).optional(),
+    /** How far it comes toward the camera, 0 → 2; 1 is the default. */
+    lift: z.number().min(0).max(2).optional(),
+    backdrop: isolateBackdropSchema.partial().optional(),
+    /** Corner radius in CSS px; absent uses the element's own, as recorded. */
+    radius: z.number().min(0).max(200).optional(),
+  })
+  .refine((isolate) => isolate.end > isolate.start, {
+    message: "An isolate ends after it starts",
+    path: ["end"],
+  });
+
 export const blurSettingsSchema = z.object({
   enabled: z.boolean(),
   mode: z.enum(BLUR_MODES),
@@ -103,8 +174,16 @@ export const clipSourceSchema = z.discriminatedUnion("kind", [
       .optional(),
     /** The recording clip this one continues: the recorder replays its actions, uncaptured, before capturing. */
     startFrom: z.object({ clipId: id }).optional(),
-    /** Seconds the recorder captures when the clip's end was trimmed shorter, so the take recorded at that length still plays. */
+    /**
+     * Seconds the recorder captures when the clip shows less than the take (its end trimmed shorter, or its
+     * start trimmed later), so the take recorded at that length still plays.
+     */
     captureLength: z.number().positive().optional(),
+    /**
+     * Seconds into the take where the clip begins, after its start edge was trimmed. Actions stay timed from
+     * the take's start; absent means the clip shows the take from its first frame.
+     */
+    trimStart: z.number().positive().optional(),
     /** The cursor drawn over the recording; absent means visible, size 1, arrow. */
     cursor: cursorSettingsSchema.optional(),
     /**
@@ -155,6 +234,10 @@ export const clipSchema = z
     properties: clipPropertiesSchema,
     blur: blurSettingsSchema.optional(),
     drift: driftSchema.optional(),
+    /** Directed camera moves, by clip-local time; absent or empty leaves the camera to the keyframes. */
+    shots: z.array(shotSchema).max(32).optional(),
+    /** A recording's element lifted out of the app over part of the clip; ignored on other clips. */
+    isolate: isolateSchema.optional(),
     /** CSS selector inside a recording that depth of field focuses on. */
     focus: z.string().min(1).optional(),
     source: clipSourceSchema,
@@ -198,14 +281,24 @@ export const clipSchema = z
     }
     if (clip.source.kind !== "recording") return;
     const { captureLength } = clip.source;
+    const trimStart = clip.source.trimStart ?? 0;
     if (
       captureLength !== undefined &&
-      (captureLength <= clip.duration || captureLength > MAX_RECORDING_SECONDS)
+      (captureLength <= clip.duration ||
+        captureLength > MAX_RECORDING_SECONDS ||
+        captureLength < trimStart + clip.duration - 1e-6)
     ) {
       ctx.addIssue({
         code: "custom",
         path: ["source", "captureLength"],
-        message: `Capture length must be longer than the clip and at most ${MAX_RECORDING_SECONDS} seconds`,
+        message: `Capture length must cover the clip and its trimmed start, and be at most ${MAX_RECORDING_SECONDS} seconds`,
+      });
+    }
+    if (trimStart > 0 && captureLength === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["source", "trimStart"],
+        message: "A recording trimmed at its start needs a capture length that covers the trim",
       });
     }
     clip.source.actions.forEach((action, index) => {
@@ -275,6 +368,11 @@ export const audioClipSchema = z
     volume: animatedPropertySchema,
     fadeIn: fadeSeconds,
     fadeOut: fadeSeconds,
+    /**
+     * Placed by "Add sound effects" from the clips' clicks, typing and transitions: refreshing replaces these
+     * (and only these), and they don't duck music. Absent on clips the author added.
+     */
+    auto: z.literal(true).optional(),
   })
   .superRefine((clip, ctx) => {
     if (clip.trimStart + clip.duration > clip.fileDuration + 1e-6) {
@@ -345,6 +443,23 @@ export const projectAppSchema = z.preprocess(
 );
 export type ProjectApp = z.infer<typeof projectAppSchema>;
 
+/**
+ * The finishing look drawn over the whole frame: lens vignette, film grain, motion blur from the shutter
+ * and a soft top light on the background. Every amount at 0 (or the field absent) draws nothing extra.
+ */
+export const lookSchema = z.object({
+  vignette: z.number().min(0).max(1),
+  /** 0 is a tight falloff near the corners, 1 reaches in towards the centre. */
+  vignetteSoftness: z.number().min(0).max(1),
+  grain: z.number().min(0).max(1),
+  /** Grain cell size in px of a frame 1080 px tall. */
+  grainSize: z.number().min(0.5).max(4),
+  /** Degrees of the frame interval the shutter is open; 0 is no motion blur, 180 the film standard. */
+  shutterAngle: z.number().min(0).max(360),
+  light: z.number().min(0).max(1),
+});
+export type Look = z.infer<typeof lookSchema>;
+
 export const projectSettingsSchema = z.object({
   aspectRatio: aspectRatioSchema,
   theme: z.enum(VIDEO_THEMES),
@@ -361,6 +476,8 @@ export const projectSettingsSchema = z.object({
   app: projectAppSchema.optional(),
   /** The page's timezone while recording, so an app that compares it with the user's profile doesn't ask to switch. */
   timezone: z.string().max(64).refine(isTimeZone, "Not a timezone like Europe/London").optional(),
+  /** Absent on projects made before looks existed, and means no look. */
+  look: lookSchema.optional(),
 });
 
 export const projectSchema = z.object({
@@ -382,6 +499,11 @@ export type EaseName = (typeof EASES)[number];
 export type CubicEase = z.infer<typeof cubicEaseSchema>;
 export type CubicPoints = CubicEase["cubic"];
 export type Drift = z.infer<typeof driftSchema>;
+export type Shot = z.infer<typeof shotSchema>;
+export type ShotKind = Shot["kind"];
+export type ShotTarget = z.infer<typeof shotTargetSchema>;
+export type Isolate = z.infer<typeof isolateSchema>;
+export type IsolateBackdrop = z.infer<typeof isolateBackdropSchema>;
 export type Ease = z.infer<typeof keyframeSchema>["ease"];
 export type Keyframe = z.infer<typeof keyframeSchema>;
 export type AnimatedProperty = z.infer<typeof animatedPropertySchema>;

@@ -10,6 +10,7 @@ import type { PlaybackClock } from "../../player/playback-clock";
 import type { AudioDragMode } from "./audio-drag";
 import { AUDIO_CLIP_INNER_HEIGHT_PX, VOLUME_LINE_GRAB_PX } from "./audio-metrics";
 import { AudioWaveform } from "./audio-waveform";
+import { useBeatGrid } from "./use-beat-grid";
 import { useWaveformPeaks } from "./use-waveform-peaks";
 import { volumeLineY } from "./volume-curve";
 
@@ -92,6 +93,7 @@ export function AudioClipBlock({
   innerHeight = AUDIO_CLIP_INNER_HEIGHT_PX,
 }: AudioClipBlockProps): React.ReactElement {
   const peaks = useWaveformPeaks(projectId, clip.file);
+  const beats = useBeatGrid(projectId, clip.file, clip.kind === "music");
   const keyframed = clip.volume.keyframes.length > 0;
 
   const nearVolumeLine = (event: React.PointerEvent<HTMLElement>) => {
@@ -129,6 +131,7 @@ export function AudioClipBlock({
         }}
         type="button">
         <AudioWaveform
+          beats={beats.status === "ready" ? beats.grid : null}
           clip={clip}
           clock={clock}
           height={innerHeight}

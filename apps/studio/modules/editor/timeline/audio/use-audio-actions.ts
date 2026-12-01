@@ -17,6 +17,7 @@ import {
   updateAudioClip,
   updateAudioTrack,
 } from "@coss/vaunt-engine/audio/audio-edits";
+import { refreshSoundEffects } from "@coss/vaunt-engine/audio/sound-effect-plan";
 import { keyframePasteTime } from "@coss/vaunt-engine/storyboard/storyboard-edits";
 import type { Project } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import { useState } from "react";
@@ -31,6 +32,7 @@ import type { MediaImport } from "../../media/use-media-import";
 import type { PlaybackClock } from "../../player/playback-clock";
 import type { EditorState } from "../../use-editor-state";
 import type { AudioActions } from "./audio-actions";
+import { STUDIO_COPY } from "@/modules/studio-copy";
 
 export type AudioEditing = AudioActions & {
   /** Imports files onto a track at `time`; `null` adds a track for them. */
@@ -96,6 +98,10 @@ export function useAudioActions({
       editClip(clipId, (clip) => setVolumeKeyframeEase(clip, keyframeIds, ease)),
     deleteKeyframes: (clipId, keyframeIds) =>
       editClip(clipId, (clip) => removeVolumeKeyframes(clip, keyframeIds)),
+    refreshSoundEffects: () => {
+      editor.edit((current) => refreshSoundEffects(current, STUDIO_COPY.timeline.menu.soundEffectsTrack));
+      store.set(EMPTY_AUDIO_SELECTION);
+    },
 
     importAt: async (files, trackIndex, time) => {
       if (files.length === 0) return;

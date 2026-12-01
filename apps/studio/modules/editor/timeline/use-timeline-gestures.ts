@@ -204,7 +204,12 @@ export function useTimelineGestures({
   };
 
   /** Starts on an empty part of a lane: a click clears the selection, a drag draws a marquee. */
-  const onMarqueePointerDown = (event: React.PointerEvent, kind: "clips" | "keyframes") => {
+  /** A drag on empty lane space draws a marquee; a click there runs `onClick`, or clears the selection. */
+  const onMarqueePointerDown = (
+    event: React.PointerEvent,
+    kind: "clips" | "keyframes",
+    onClick?: (additive: boolean) => void
+  ) => {
     if (event.button !== 0 || event.target !== event.currentTarget) return;
     const body = bodyRef.current;
     if (!body) return;
@@ -257,7 +262,9 @@ export function useTimelineGestures({
       },
       onEnd: (moved) => {
         setMarquee(null);
-        if (!moved && !extend) editor.clearSelection();
+        if (moved) return;
+        if (onClick) onClick(extend);
+        else if (!extend) editor.clearSelection();
       },
       onCancel: () => setMarquee(null),
     });

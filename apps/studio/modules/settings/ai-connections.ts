@@ -8,9 +8,14 @@ import {
 export type ModelOption = { id: string; label: string };
 export type ModelGroup = { provider: AiProvider; models: ModelOption[] };
 
-/** The model in use: the saved one, or the provider's default. */
+/** The director model in use: the saved one, or the provider's default. */
 export function activeModel(view: AiSettingsView): string {
   return view.model || view.defaultModel;
+}
+
+/** The operator model in use: the saved one, or its default (the provider's small model, else the director's). */
+export function activeOperatorModel(view: AiSettingsView): string {
+  return view.operatorModel || view.defaultOperatorModel;
 }
 
 /** `provider:model`, a picker's value for a choice; model ids can hold colons of their own. */
@@ -44,10 +49,29 @@ export function modelGroups(
   });
 }
 
-/** The label for the model in use, as the pickers show it. */
-export function activeModelLabel(view: AiSettingsView): string {
-  const id = activeModel(view);
+/**
+ * What the operator picker lists: the chosen provider's models only, since both roles share one provider, plus the
+ * operator and director models in use when they aren't listed ones.
+ */
+export function operatorModels(
+  view: AiSettingsView,
+  extra: Partial<Record<AiProvider, readonly string[]>> = {}
+): ModelOption[] {
+  if (view.connections[view.provider] === null) return [];
+  const models: ModelOption[] = [...MODEL_CHOICES[view.provider]];
+  for (const id of [...(extra[view.provider] ?? []), activeModel(view), activeOperatorModel(view)]) {
+    if (id && !models.some((model) => model.id === id)) models.push({ id, label: id });
+  }
+  return models;
+}
+
+function labelFor(view: AiSettingsView, id: string): string {
   return MODEL_CHOICES[view.provider].find((choice) => choice.id === id)?.label ?? id;
+}
+
+/** The label for the director model in use, as the pickers show it. */
+export function activeModelLabel(view: AiSettingsView): string {
+  return labelFor(view, activeModel(view));
 }
 
 /** The PUT body that saves (or, with null, removes) one provider's key; the key is trimmed. */

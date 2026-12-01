@@ -54,6 +54,18 @@ export function wheelZoomFactor(deltaY: number): number {
 }
 
 /**
+ * How much of a trackpad pinch reaches the zoom. Following the fingers one to one feels twitchy on a
+ * timeline that spans minutes, so a pinch zooms by a softened share of its scale.
+ */
+export const PINCH_DAMPING = 0.5;
+
+/** A pinch's change in scale (from the last update) to a zoom factor, softened by `PINCH_DAMPING`. */
+export function pinchZoomFactor(scaleRatio: number): number {
+  if (!(scaleRatio > 0) || !Number.isFinite(scaleRatio)) return 1;
+  return scaleRatio ** PINCH_DAMPING;
+}
+
+/**
  * Zooms by `factor` keeping the time under the pointer where it is. `pointerX` is the pointer's offset
  * into the scrolled content, `padding` the content's leading padding.
  */

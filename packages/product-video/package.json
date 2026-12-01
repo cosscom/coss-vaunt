@@ -22,9 +22,11 @@
     "./stage/camera-rig": "./src/stage/camera-rig.ts",
     "./stage/device-pose": "./src/stage/device-pose.ts",
     "./stage/clip-layers": "./src/stage/clip-layers.ts",
+    "./stage/isolate": "./src/stage/isolate.ts",
     "./stage/canvas-drag": "./src/stage/canvas-drag.ts",
     "./stage/camera-projection": "./src/stage/camera-projection.ts",
     "./stage/depth-of-field": "./src/stage/depth-of-field.ts",
+    "./stage/film-look": "./src/stage/film-look.ts",
     "./stage/blur-guides": "./src/stage/blur-guides.ts",
     "./stage/rotation-gizmo": "./src/stage/rotation-gizmo.ts",
     "./storyboard/blur-settings": "./src/storyboard/blur-settings.ts",
@@ -45,6 +47,8 @@
     "./recording/capture-dpr": "./src/recording/capture-dpr.ts",
     "./catalogues/motion-presets/motion-presets": "./src/catalogues/motion-presets/motion-presets.ts",
     "./catalogues/motion-presets/apply-motion-preset": "./src/catalogues/motion-presets/apply-motion-preset.ts",
+    "./catalogues/camera-shots/camera-shots": "./src/catalogues/camera-shots/camera-shots.ts",
+    "./catalogues/camera-shots/direct-shots": "./src/catalogues/camera-shots/direct-shots.ts",
     "./imports/media-upload": "./src/imports/media-upload.ts",
     "./imports/media-types": "./src/imports/media-types.ts",
     "./audio/waveform-peaks": "./src/audio/waveform-peaks.ts",
@@ -52,6 +56,13 @@
     "./audio/audio-ducking": "./src/audio/audio-ducking.ts",
     "./audio/audio-schedule": "./src/audio/audio-schedule.ts",
     "./audio/audio-edits": "./src/audio/audio-edits.ts",
+    "./audio/beat-analysis": "./src/audio/beat-analysis.ts",
+    "./audio/beat-snap": "./src/audio/beat-snap.ts",
+    "./audio/beat-grid-file": "./src/audio/beat-grid-file.ts",
+    "./audio/sound-effect-plan": "./src/audio/sound-effect-plan.ts",
+    "./audio/sound-effect-library": "./src/audio/sound-effect-library.ts",
+    "./audio/sound-effect-files": "./src/audio/sound-effect-files.ts",
+    "./audio/wav-encoding": "./src/audio/wav-encoding.ts",
     "./imports/audio-upload": "./src/imports/audio-upload.ts",
     "./storyboard/board-schema": "./src/storyboard/board-schema.ts",
     "./storyboard/board-edits": "./src/storyboard/board-edits.ts",
@@ -85,7 +96,9 @@
     "./setup/vaunt-bin": "./src/setup/vaunt-bin.ts",
     "./settings/studio-settings": "./src/settings/studio-settings.ts",
     "./settings/appearance": "./src/settings/appearance.ts",
-    "./settings/editor-preferences": "./src/settings/editor-preferences.ts"
+    "./settings/editor-preferences": "./src/settings/editor-preferences.ts",
+    "./ai/brag": "./src/ai/brag.ts",
+    "./ai/brag-draft": "./src/ai/brag-draft.ts"
   },
   "typesVersions": {
     "*": {
@@ -131,6 +144,9 @@
       "stage/clip-layers": [
         "./src/stage/clip-layers.ts"
       ],
+      "stage/isolate": [
+        "./src/stage/isolate.ts"
+      ],
       "stage/canvas-drag": [
         "./src/stage/canvas-drag.ts"
       ],
@@ -154,6 +170,9 @@
       ],
       "stage/depth-of-field": [
         "./src/stage/depth-of-field.ts"
+      ],
+      "stage/film-look": [
+        "./src/stage/film-look.ts"
       ],
       "stage/camera-projection": [
         "./src/stage/camera-projection.ts"
@@ -200,6 +219,12 @@
       "catalogues/motion-presets/apply-motion-preset": [
         "./src/catalogues/motion-presets/apply-motion-preset.ts"
       ],
+      "catalogues/camera-shots/camera-shots": [
+        "./src/catalogues/camera-shots/camera-shots.ts"
+      ],
+      "catalogues/camera-shots/direct-shots": [
+        "./src/catalogues/camera-shots/direct-shots.ts"
+      ],
       "imports/media-upload": [
         "./src/imports/media-upload.ts"
       ],
@@ -220,6 +245,27 @@
       ],
       "audio/audio-edits": [
         "./src/audio/audio-edits.ts"
+      ],
+      "audio/beat-analysis": [
+        "./src/audio/beat-analysis.ts"
+      ],
+      "audio/beat-snap": [
+        "./src/audio/beat-snap.ts"
+      ],
+      "audio/beat-grid-file": [
+        "./src/audio/beat-grid-file.ts"
+      ],
+      "audio/sound-effect-plan": [
+        "./src/audio/sound-effect-plan.ts"
+      ],
+      "audio/sound-effect-library": [
+        "./src/audio/sound-effect-library.ts"
+      ],
+      "audio/sound-effect-files": [
+        "./src/audio/sound-effect-files.ts"
+      ],
+      "audio/wav-encoding": [
+        "./src/audio/wav-encoding.ts"
       ],
       "imports/audio-upload": [
         "./src/imports/audio-upload.ts"
@@ -331,6 +377,12 @@
       ],
       "settings/editor-preferences": [
         "./src/settings/editor-preferences.ts"
+      ],
+      "ai/brag": [
+        "./src/ai/brag.ts"
+      ],
+      "ai/brag-draft": [
+        "./src/ai/brag-draft.ts"
       ]
     }
   },
@@ -341,6 +393,7 @@
     "record": "tsx src/recording/record-clip-cli.ts",
     "backfill-videos": "tsx src/recording/backfill-recording-videos-cli.ts",
     "export": "tsx src/export/export-video-cli.ts",
+    "sfx": "tsx src/audio/sound-effects-cli.ts",
     "test": "vitest run"
   },
   "dependencies": {

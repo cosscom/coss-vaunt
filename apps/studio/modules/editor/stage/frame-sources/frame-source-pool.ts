@@ -57,6 +57,13 @@ const isRecordingKey = (key: string) => key.startsWith("recording:");
 const recordedOver = (shown: LoadedRecording | null, loaded: LoadedRecording) =>
   JSON.stringify(shown?.manifest) !== JSON.stringify(loaded.manifest);
 
+/** Measuring an isolated element only adds to a take's manifest; its frames, and so its source, stay. */
+const onlyMeasured = (shown: LoadedRecording | null, loaded: LoadedRecording) =>
+  shown !== null &&
+  shown.hash === loaded.hash &&
+  JSON.stringify({ ...shown.manifest, elements: undefined }) ===
+    JSON.stringify({ ...loaded.manifest, elements: undefined });
+
 /**
  * One frame source per video clip: imports play from their file, images show it; recordings show the take for
  * their current capture hash (theme included), else their newest take, else a placeholder until they are recorded.
@@ -109,6 +116,11 @@ export function createFrameSourcePool({
         (recording) => {
           if (disposed || entries.get(clipId) !== entry || entry.lookup !== lookup) return;
           entry.checking = false;
+          if (recording && reload && onlyMeasured(entry.shown, recording)) {
+            entry.shown = recording;
+            onFrame();
+            return;
+          }
           if (
             recording &&
             (recording.hash !== entry.shown?.hash || (reload && recordedOver(entry.shown, recording)))

@@ -24,11 +24,20 @@
   /* Audio's purple, for audio clips and anything that stands for sound (the play button's waveform). */
   --studio-audio: oklch(0.62 0.17 295);
   --studio-audio-line: oklch(0.42 0.2 295);
+  /* Scene kinds, shared by storyboard nodes and timeline clips (clip-kind-tone.ts). Hues sit in the gaps between
+     the keyframe lanes' amber 70, emerald 163, blue 260 and violet 293, audio's 295 and destructive red's 25,
+     so a clip never reads as one of its own lanes: cyan for recordings, lime for media, pink for text. */
+  --studio-recording: oklch(0.6 0.11 210);
+  --studio-media: oklch(0.6 0.15 120);
+  --studio-text: oklch(0.6 0.2 345);
 }
 .dark {
   --editor-shell-color: var(--color-neutral-950);
   --studio-audio: oklch(0.7 0.15 295);
   --studio-audio-line: oklch(0.86 0.09 295);
+  --studio-recording: oklch(0.75 0.11 210);
+  --studio-media: oklch(0.78 0.16 120);
+  --studio-text: oklch(0.72 0.17 345);
 }
 
 /* In the desktop window the editor's project bar is the title bar: it runs up under the window buttons, so the

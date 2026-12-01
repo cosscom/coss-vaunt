@@ -5,6 +5,7 @@ import { cn } from "@coss/ui/lib/utils";
 import type { Clip } from "@coss/vaunt-engine/storyboard/storyboard-schema";
 import type * as React from "react";
 import { useState } from "react";
+import { toneOfSource } from "../clip-kind-tone";
 import { hasMotionDrag, MOTION_DRAG_TYPE, type MotionDrop, parseMotionDrag } from "../motion/motion-drag";
 import { STUDIO_COPY } from "@/modules/studio-copy";
 
@@ -70,6 +71,7 @@ export function TimelineClip({
   compact = false,
 }: TimelineClipProps): React.ReactElement {
   const Icon = KIND_ICONS[clip.source.kind];
+  const tone = toneOfSource(clip.source.kind);
   const [motionOver, setMotionOver] = useState(false);
   return (
     <div
@@ -103,10 +105,12 @@ export function TimelineClip({
       <button
         aria-pressed={selected}
         className={cn(
-          "flex size-full cursor-grab touch-none select-none flex-col justify-between overflow-hidden rounded-md border bg-card px-2 py-1.5 text-start shadow-xs/5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+          "relative flex size-full cursor-grab touch-none select-none flex-col justify-between overflow-hidden rounded-md border bg-card px-2 py-1.5 text-start shadow-xs/5 outline-none transition-colors before:absolute before:inset-y-0 before:start-0 before:w-0.75 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+          tone.tint,
+          tone.stripe,
           selected && "border-foreground/64 bg-accent ring-1 ring-foreground/64",
           motionOver && "border-info bg-info/8 ring-2 ring-info/48",
-          locked && "cursor-default bg-muted/64 opacity-72 shadow-none",
+          locked && "cursor-default bg-muted/64 opacity-72 shadow-none before:opacity-48",
           compact && "justify-center py-0"
         )}
         onClick={(event) => {
@@ -116,7 +120,7 @@ export function TimelineClip({
         style={{ paddingInlineStart: insetStart + 8, paddingInlineEnd: insetEnd + 8 }}
         type="button">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", tone.icon)} />
           <span className="min-w-0 truncate font-medium text-foreground text-xs leading-4">{clip.name}</span>
           {clip.drift ? (
             <FocusIcon

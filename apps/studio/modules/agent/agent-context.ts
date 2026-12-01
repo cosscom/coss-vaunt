@@ -100,6 +100,20 @@ export function describeProject(project: Project, board: Board, chips: readonly 
     lines.push(`Video track ${index + 1}${state ? ` (${state})` : ""}:\n${clips}`);
   });
   if (project.videoTracks.every((track) => track.clips.length === 0)) lines.push("The timeline is empty.");
+  // The music a brag video can go under, by the file `makeBragVideo` takes.
+  const music = [
+    ...new Map(
+      project.audioTracks
+        .flatMap((track) => track.clips)
+        .filter((clip) => clip.kind === "music")
+        .map((clip) => [clip.file, clip])
+    ).values(),
+  ];
+  lines.push(
+    music.length > 0
+      ? `Music in the project's audio:\n${music.map((clip) => `- "${clip.name}", file ${clip.file}`).join("\n")}`
+      : "No music in the project's audio."
+  );
 
   const allClips = project.videoTracks.flatMap((track) => track.clips);
   for (const chip of chips) {

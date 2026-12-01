@@ -4,6 +4,7 @@ import type { DiscoveredPage } from "../discovery/page-discovery";
 import { layoutBoard } from "../storyboard/board-edits";
 import { type Board, type BoardNode, boardSchema } from "../storyboard/board-schema";
 import { BoardDraftError, type BoardPlanner, draftBoard } from "./board-draft";
+import { bragRequestSchema } from "./brag";
 import {
   addScene,
   lockedSceneError,
@@ -58,7 +59,30 @@ export type AgentEvent =
   /** One edited scene, to replace that scene (keeping where it sits). */
   | { type: "scene"; nodeId: string; node: BoardNode; summary: string }
   | { type: "theme"; theme: (typeof THEMES)[number] }
+  /** Make a whole launch video from a brief; the studio runs the brag pipeline (draft, music, record, finish). */
+  | { type: "brag"; request: BragToolInput }
   | { type: "error"; message: string };
+
+/** What `makeBragVideo` asks the studio to make; music is named by its project file, which the studio resolves. */
+export const bragToolInputSchema = bragRequestSchema.omit({ music: true }).extend({
+  brief: bragRequestSchema.shape.brief.describe(
+    "The feature to brag about and the moments to show in the app, in the author's words plus what they told you."
+  ),
+  look: bragRequestSchema.shape.look.describe("The film look; leave it out for cinematic."),
+  theme: bragRequestSchema.shape.theme.describe(
+    "Light or dark recording; leave it out for the project's theme."
+  ),
+  length: bragRequestSchema.shape.length.describe("Seconds, only when the author asked for a length."),
+  musicFile: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The project file of a music track listed in the project's audio, when the author wants music."
+    ),
+});
+
+export type BragToolInput = z.infer<typeof bragToolInputSchema>;
 
 /** What drafting needs from the studio: the app's pages and the author's notes about it. */
 export type AgentDeps = {
@@ -176,8 +200,9 @@ export function agentTools(
     }),
     editScene: tool({
       description:
-        "Change fields of one scene by its id: title, notes, duration, words and effect (text scenes), route and " +
-        "startFrom (recording scenes). Only the fields you pass change, and no other scene does. Instant.",
+        "Change fields of one scene by its id: title, notes, duration, words and effect (text scenes), route, " +
+        "startFrom and shots, the camera's beats (recording scenes). Only the fields you pass change, and no other " +
+        "scene does. Instant; new shots reach a recorded clip at once, without recording again.",
       inputSchema: z.object({ sceneId: z.string().min(1), patch: scenePatchSchema }),
       execute: async ({ sceneId, patch }) =>
         patch.duration === undefined
@@ -222,6 +247,21 @@ export function agentTools(
           editBoard(setTransition(current, fromSceneId, toSceneId, { kind, seconds }, newId))
         ),
     }),
+    makeBragVideo: tool({
+      description:
+        "Make a finished launch video from a brief, end to end: draft the storyboard, put the music under it on the " +
+        "beat, record every scene, then add the film look and sound effects. Replaces the board (the author can " +
+        "undo) and records, which takes minutes; the studio shows the progress. Use it when the author asks for a " +
+        "launch, brag or announcement video and you know what to show.",
+      inputSchema: bragToolInputSchema,
+      execute: async (request) => {
+        emit({ type: "brag", request });
+        return {
+          started: true,
+          note: "The studio is making it now and shows each step; don't claim it's done.",
+        };
+      },
+    }),
     setTheme: tool({
       description: "Set whether the app is recorded in light or dark mode.",
       inputSchema: z.object({ theme: z.enum(THEMES) }),
@@ -247,7 +287,7 @@ export function streamAgentEvents(
       const emit = (event: AgentEvent) => controller.enqueue(event);
       try {
         const result = streamText({
-          model: model ?? (await loadStudioModel()),
+          model: model ?? (await loadStudioModel("director")),
           system: agentSystemPrompt(context),
           messages,
           tools: agentTools(board, emit, { ...deps, lockedScenes: lockedScenes ?? deps.lockedScenes }),

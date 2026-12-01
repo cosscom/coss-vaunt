@@ -127,10 +127,21 @@ function propertiesWithin(properties: Clip["properties"], duration: number): Cli
   );
 }
 
+/** Same actions at the same times: shots timed on the old take still land on the new one's moments. */
+function sameActions(a: Clip, b: Clip): boolean {
+  return (
+    a.source.kind === "recording" &&
+    b.source.kind === "recording" &&
+    JSON.stringify(a.source.actions) === JSON.stringify(b.source.actions) &&
+    (a.source.trimStart ?? 0) === (b.source.trimStart ?? 0)
+  );
+}
+
 /**
  * What the author added to a scene's clip that generation doesn't make: its animated properties, depth of field,
- * drifting close-up and focus. Carried from the node's old clips onto the new ones in order, so regenerating a
- * scene (or the whole board) keeps the animation on it.
+ * drifting close-up and focus, and its camera shots when the new take's actions are the old one's (otherwise the
+ * new clip's freshly directed shots fit it better). Carried from the node's old clips onto the new ones in order,
+ * so regenerating a scene (or the whole board) keeps the animation on it.
  */
 function withAuthorEdits(generated: Clip[], replaced: Clip[]): Clip[] {
   const old = [...replaced].sort((a, b) => a.start - b.start);
@@ -146,6 +157,7 @@ function withAuthorEdits(generated: Clip[], replaced: Clip[]): Clip[] {
       ...(from.blur && !clip.blur ? { blur: from.blur } : {}),
       ...(from.drift && !clip.drift ? { drift: from.drift } : {}),
       ...(focus && !clip.focus ? { focus } : {}),
+      ...(from.shots && sameActions(from, clip) ? { shots: from.shots } : {}),
     };
   });
 }

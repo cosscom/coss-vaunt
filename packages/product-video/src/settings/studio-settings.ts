@@ -34,8 +34,10 @@ export const httpUrl = z
 
 export const aiSettingsSchema = z.object({
   provider: z.enum(AI_PROVIDERS),
-  /** Empty uses the provider's default model. */
+  /** The director's model, which plans boards and answers in the agent. Empty uses the provider's default. */
   model: z.string().trim().max(120).optional(),
+  /** The operator's model, which explores the app and scripts recordings. Empty uses its default. */
+  operatorModel: z.string().trim().max(120).optional(),
   apiKeys: z.partialRecord(z.enum(AI_PROVIDERS), apiKey),
   /** The OpenAI-compatible server's base URL. */
   baseUrl: httpUrl.optional(),

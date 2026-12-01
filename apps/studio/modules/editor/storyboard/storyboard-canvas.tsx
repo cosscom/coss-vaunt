@@ -38,6 +38,7 @@ import {
   widthFitViewport,
 } from "./board-flow";
 import type { NodeGeneration } from "./generation-stream";
+import { RippleBackground } from "./ripple-background";
 import { SCENE_ICONS, SceneNode } from "./scene-node";
 import { menuTargetFrom, StoryboardContextMenu, type StoryboardMenuTarget } from "./storyboard-context-menu";
 import { EdgeActionsContext, TransitionEdge } from "./transition-edge";
@@ -71,6 +72,10 @@ export type StoryboardCanvasProps = {
   fitSignal: number;
   /** `width` keeps cards readable in the narrow sidebar: fit the width, scroll for the rest. */
   fit: "width" | "all";
+  /** The agent is drafting this board: ripples roll out of the drafting pill across the dot grid. */
+  drafting?: boolean;
+  /** The board has just landed from a draft: the ripples start up and settle into the plain grid. */
+  settleDraft?: boolean;
   className?: string;
 };
 
@@ -127,6 +132,8 @@ function CanvasInner({
   onRegenerate,
   fitSignal,
   fit: fitMode,
+  drafting = false,
+  settleDraft = false,
   className,
 }: StoryboardCanvasProps): React.ReactElement {
   const flow = useReactFlow<SceneFlowNode, TransitionFlowEdge>();
@@ -271,6 +278,7 @@ function CanvasInner({
             size={1.5}
             variant={BackgroundVariant.Dots}
           />
+          <RippleBackground active={drafting} settle={settleDraft} theme={resolvedTheme} />
           <Panel position="top-right">
             <Toolbar className="gap-0.5 rounded-lg p-0.5 shadow-xs/5">
               <Menu>

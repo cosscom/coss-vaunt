@@ -7,7 +7,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createXai } from "@ai-sdk/xai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createGateway, generateText, type LanguageModel } from "ai";
-import { type AiProvider, API_KEY_ENV } from "./ai-providers";
+import { type AiProvider, API_KEY_ENV, type ModelRole } from "./ai-providers";
 import { type ResolvedAi, readAiSettings, resolveAi, resolveProvider } from "./ai-settings";
 
 export type StudioModel = LanguageModel;
@@ -46,9 +46,12 @@ export function modelFor({ provider, model, apiKey, baseUrl }: ResolvedAi): Stud
   }
 }
 
-/** The model the saved settings and environment point at, read fresh so a key saved in Settings applies at once. */
-export async function loadStudioModel(): Promise<StudioModel> {
-  const resolved = resolveAi(await readAiSettings());
+/**
+ * The model the saved settings and environment give a role, read fresh so a key saved in Settings applies at once.
+ * The director plans boards and talks in the agent; the operator explores the app and scripts recordings.
+ */
+export async function loadStudioModel(role: ModelRole = "director"): Promise<StudioModel> {
+  const resolved = resolveAi(await readAiSettings(), process.env, role);
   if (!resolved) throw new MissingApiKeyError();
   return modelFor(resolved);
 }

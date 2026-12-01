@@ -6,12 +6,16 @@ export const DUCKING = { depthDb: -8, attackSeconds: 0.08, releaseSeconds: 0.25 
 export type DuckingOptions = { depthDb: number; attackSeconds: number; releaseSeconds: number };
 type Interval = readonly [start: number, end: number];
 
-/** When sound effects on unmuted tracks play, merged into non-overlapping project-time intervals. */
+/**
+ * When sound effects on unmuted tracks play, merged into non-overlapping project-time intervals. Auto-placed
+ * effects (clicks, key ticks, whooshes) are too small and too frequent to duck under, so they're left out.
+ */
 export function sfxIntervals(tracks: readonly AudioTrack[]): Interval[] {
   const spans = tracks
     .filter((track) => !track.muted)
     .flatMap((track) => track.clips)
-    .filter((clip) => clip.kind === "sfx" && (clip.volume.value > 0 || clip.volume.keyframes.length > 0))
+    .filter((clip) => clip.kind === "sfx" && !clip.auto)
+    .filter((clip) => clip.volume.value > 0 || clip.volume.keyframes.length > 0)
     .map((clip): Interval => [clip.start, clip.start + clip.duration])
     .sort((a, b) => a[0] - b[0]);
   const merged: Array<[number, number]> = [];

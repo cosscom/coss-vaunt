@@ -16,6 +16,7 @@ import type { BoardNode, BoardNodeKind } from "@coss/vaunt-engine/storyboard/boa
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
+import { CLIP_KIND_TONE } from "../clip-kind-tone";
 import type { SceneFlowNode } from "./board-flow";
 import { type GenerationStatus, type NodeGeneration, shownSteps } from "./generation-stream";
 import { SUCCESS_GLOW_MS, sceneBeamState } from "./scene-beam-state";
@@ -105,6 +106,7 @@ function useJustFinished(status: GenerationStatus | undefined): boolean {
 export function SceneNode({ data, selected }: NodeProps<SceneFlowNode>): React.ReactElement {
   const { scene, generation, issue } = data;
   const Icon = SCENE_ICONS[scene.kind];
+  const tone = CLIP_KIND_TONE[scene.kind];
   const summary = summaryOf(scene);
 
   const working = generation?.status === "exploring" || generation?.status === "recording";
@@ -119,6 +121,10 @@ export function SceneNode({ data, selected }: NodeProps<SceneFlowNode>): React.R
       <div
         className={cn(
           "relative flex flex-col justify-center gap-1 rounded-xl border bg-card px-3 text-card-foreground shadow-xs/5 transition-[box-shadow,border-color] not-dark:bg-clip-padding",
+          // The kind's stripe runs down the start edge between the rounded corners; the handles sit outside, so no clipping.
+          "before:absolute before:inset-y-3 before:start-0 before:w-0.75 before:rounded-e-full",
+          tone.tint,
+          tone.stripe,
           "group-focus-visible/node:ring-2 group-focus-visible/node:ring-ring group-focus-visible/node:ring-offset-1 group-focus-visible/node:ring-offset-background",
           working && "gap-1.5 py-3",
           selected && "border-ring shadow-sm/5 ring-2 ring-ring/24",
@@ -133,7 +139,7 @@ export function SceneNode({ data, selected }: NodeProps<SceneFlowNode>): React.R
         }>
         <Handle className={HANDLE} position={Position.Top} type="target" />
         <div className="flex min-w-0 items-center gap-2">
-          <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <Icon aria-hidden="true" className={cn("size-4 shrink-0", tone.icon)} />
           <span className="min-w-0 flex-1 truncate font-medium text-sm">{scene.title}</span>
           <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
             {copy.seconds(scene.duration)}

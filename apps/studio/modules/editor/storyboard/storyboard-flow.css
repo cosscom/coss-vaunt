@@ -44,3 +44,30 @@
   opacity: 0.5;
   pointer-events: none !important;
 }
+
+/* While the drafting ripple runs, its canvas draws the grid (it takes over on the frame it first draws the same
+   dots, and hands back on the frame it clears), so React Flow's own pattern steps aside. */
+.storyboard-flow[data-ripple] .react-flow__background {
+  visibility: hidden;
+}
+
+/* The drafting pill: glass over the dot field. A hairline ring, a 1px inner top highlight, and a soft deep shadow;
+   dark mode trades the shadow's spread for a white ring it can actually be seen by. */
+[data-slot="drafting-pill"] {
+  background: color-mix(in oklab, var(--popover) 80%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.72),
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 10px 28px -10px rgb(0 0 0 / 0.22);
+}
+
+.dark [data-slot="drafting-pill"] {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 2px 4px rgb(0 0 0 / 0.32),
+    0 14px 36px -10px rgb(0 0 0 / 0.64);
+}

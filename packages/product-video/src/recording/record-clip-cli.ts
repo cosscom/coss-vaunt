@@ -2,7 +2,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { ZodError } from "zod";
 import { createFileProjectStore } from "../project-store/file-project-store";
-import { recordClip } from "./record-clip";
+import { measureClipElements, recordClip } from "./record-clip";
 import type { RecordingEvent } from "./recording-events";
 
 function errorMessage(error: unknown): string {
@@ -14,7 +14,7 @@ function errorMessage(error: unknown): string {
 
 const DEFAULT_STUDIO_ROOT = path.resolve(import.meta.dirname, "../../../../.studio");
 const USAGE =
-  "Usage: bun run --cwd packages/product-video record <projectId> <clipId> [--theme light|dark] [--force] [--json]";
+  "Usage: bun run --cwd packages/product-video record <projectId> <clipId> [--theme light|dark] [--force] [--measure] [--json]";
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -22,6 +22,8 @@ async function main(): Promise<void> {
     options: {
       theme: { type: "string" },
       force: { type: "boolean", default: false },
+      /** Measures what the clip isolates into its existing takes instead of recording. */
+      measure: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       root: { type: "string", default: DEFAULT_STUDIO_ROOT },
     },
@@ -54,6 +56,23 @@ async function main(): Promise<void> {
       throw new Error(USAGE);
     const project = await createFileProjectStore(values.root).get(projectId);
     if (!project) throw new Error(`Project ${projectId} not found in ${values.root}`);
+    if (values.measure) {
+      const measured = await measureClipElements({
+        project,
+        clipId,
+        projectDir: path.join(values.root, project.id),
+        onProgress: emit,
+      });
+      emit({
+        type: "done",
+        captureHash: path.basename(measured.directories[0] ?? ""),
+        frameCount: measured.frameCount,
+        directory: measured.directories[0] ?? "",
+        reused: true,
+        secondsPerFrame: null,
+      });
+      return;
+    }
     const result = await recordClip({
       project,
       clipId,

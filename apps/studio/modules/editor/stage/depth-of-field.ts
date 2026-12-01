@@ -163,6 +163,8 @@ class BlurPass extends Pass {
   private readonly depthOnly = new MeshBasicMaterial({ colorWrite: false });
   scene: Scene | null = null;
   camera: Camera | null = null;
+  /** Where the last pass draws; null is the canvas. */
+  output: WebGLRenderTarget | null = null;
 
   override setSize(width: number, height: number): void {
     this.depthTarget.setSize(width, height);
@@ -186,7 +188,7 @@ class BlurPass extends Pass {
     }
     this.material.uniforms.tColor.value = readBuffer.texture;
     this.material.uniforms.tDepth.value = this.depthTarget.depthTexture;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    renderer.setRenderTarget(this.renderToScreen ? this.output : writeBuffer);
     this.quad.render(renderer);
   }
 
@@ -200,8 +202,11 @@ class BlurPass extends Pass {
 }
 
 export type DepthOfField = {
-  /** Draws the composite blurred by `params`, using `view`'s depth. */
-  render: (view: ClipView, params: DepthOfFieldParams) => void;
+  /**
+   * Draws the composite blurred by `params`, using `view`'s depth, to the canvas, or in linear light to
+   * `target` for the film look to finish.
+   */
+  render: (view: ClipView, params: DepthOfFieldParams, target?: WebGLRenderTarget | null) => void;
   setSize: (width: number, height: number, pixelRatio: number) => void;
   dispose: () => void;
 };
@@ -211,11 +216,14 @@ export function createDepthOfField(renderer: WebGLRenderer, drawComposite: () =>
   const blur = new BlurPass();
   composer.addPass(new CompositePass(drawComposite));
   composer.addPass(blur);
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
   let bufferHeight = 1;
 
   return {
-    render(view, params) {
+    render(view, params, target = null) {
+      output.enabled = target === null;
+      blur.output = target;
       blur.scene = view.scene;
       blur.camera = view.camera;
       const uniforms = blur.material.uniforms;
@@ -240,6 +248,7 @@ export function createDepthOfField(renderer: WebGLRenderer, drawComposite: () =>
     },
     dispose() {
       blur.dispose();
+      output.dispose();
       composer.dispose();
     },
   };

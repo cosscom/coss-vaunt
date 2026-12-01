@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { DEFAULT_BOARD_TRANSITION, layoutBoard } from "../storyboard/board-edits";
 import { boardOrder } from "../storyboard/board-order";
-import { type Board, type BoardEdge, type BoardNode, boardNodeSchema } from "../storyboard/board-schema";
+import {
+  type Board,
+  type BoardEdge,
+  type BoardNode,
+  boardNodeSchema,
+  shotBeatSchema,
+} from "../storyboard/board-schema";
 import {
   MAX_RECORDING_SECONDS,
   MAX_TRANSITION_SECONDS,
@@ -34,6 +40,14 @@ export const scenePatchSchema = z.object({
   startFrom: recordingNode.shape.startFrom
     .optional()
     .describe("Recording scenes: fresh, or previous to continue"),
+  shots: z
+    .array(shotBeatSchema)
+    .max(8)
+    .nullable()
+    .optional()
+    .describe(
+      "Recording scenes: the camera's beats in order (kind, and the 1-based step it lands on), or null to let the camera be directed automatically"
+    ),
 });
 
 export type ScenePatch = z.infer<typeof scenePatchSchema>;
@@ -57,7 +71,7 @@ export type SceneEdit = { board: Board; summary: string } | { error: string };
 type SceneUpdate = { node: BoardNode; summary: string } | { error: string };
 
 const FIELDS_FOR: Record<BoardNode["kind"], readonly (keyof ScenePatch)[]> = {
-  recording: ["title", "notes", "duration", "route", "startFrom"],
+  recording: ["title", "notes", "duration", "route", "startFrom", "shots"],
   text: ["title", "notes", "duration", "words", "effect"],
   media: ["title", "notes", "duration"],
 };
@@ -126,7 +140,7 @@ export function patchScene(board: Board, sceneId: string, patch: ScenePatch): Sc
     return {
       error: `${quoted(before)} is a ${before.kind} scene, which has no ${foreign.join(" or ")}. It takes ${FIELDS_FOR[before.kind].join(", ")}.`,
     };
-  const { effect, ...rest } = patch;
+  const { effect, shots, ...rest } = patch;
   const merged = {
     ...before,
     ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
@@ -134,6 +148,10 @@ export function patchScene(board: Board, sceneId: string, patch: ScenePatch): Sc
   if (merged.kind === "text" && effect !== undefined) {
     if (effect === null) delete merged.effect;
     else merged.effect = effect;
+  }
+  if (merged.kind === "recording" && shots !== undefined) {
+    if (shots === null) delete merged.shots;
+    else merged.shots = shots;
   }
   const node = checkedScene(merged as BoardNode, board);
   if ("error" in node) return node;

@@ -11,6 +11,7 @@ import type * as React from "react";
 import { AUDIO_COPY } from "../../audio/audio-copy";
 import { MenuShortcut } from "../../menu-shortcut";
 import type { AudioActions } from "./audio-actions";
+import { STUDIO_COPY } from "@/modules/studio-copy";
 
 const copy = AUDIO_COPY.menu;
 
@@ -18,6 +19,8 @@ type AudioClipMenuProps = {
   clipId: string;
   trackIndex: number;
   trackMuted: boolean;
+  /** Placed by "Add sound effects", so the menu offers to place them again. */
+  auto: boolean;
   actions: AudioActions;
   /** Selects the clip first when it isn't part of the selection. */
   onOpen: () => void;
@@ -29,6 +32,7 @@ export function AudioClipMenu({
   clipId,
   trackIndex,
   trackMuted,
+  auto,
   actions,
   onOpen,
   children,
@@ -58,6 +62,11 @@ export function AudioClipMenu({
         <ContextMenuItem onClick={() => actions.setMuted(trackIndex, !trackMuted)}>
           {trackMuted ? copy.unmuteTrack : copy.muteTrack}
         </ContextMenuItem>
+        {auto ? (
+          <ContextMenuItem onClick={actions.refreshSoundEffects}>
+            {STUDIO_COPY.timeline.menu.refreshSoundEffects}
+          </ContextMenuItem>
+        ) : null}
         <ContextMenuSeparator />
         <ContextMenuItem onClick={actions.remove} variant="destructive">
           {copy.delete}

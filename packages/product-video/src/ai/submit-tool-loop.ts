@@ -1,5 +1,6 @@
 import { generateText, stepCountIs, type Tool, tool } from "ai";
 import type { z } from "zod";
+import type { ModelRole } from "./ai-providers";
 import { loadStudioModel, type StudioModel } from "./studio-model";
 
 export type SubmitTool<Schema extends z.ZodType> = {
@@ -27,10 +28,11 @@ export class NoSubmissionError extends Error {
 /**
  * Runs the model with `tools` until it submits a value `submit.check` accepts, or runs out of steps. Opus 5.5
  * rejects forced tool choice, so the prompt asks for the submit tool and the loop stops once it's accepted.
- * Without `model`, it uses the one in the AI settings.
+ * Without `model`, it uses the AI settings' model for `role`.
  */
 export async function runUntilSubmitted<Schema extends z.ZodType>({
   model,
+  role = "director",
   system,
   prompt,
   tools = {},
@@ -40,6 +42,8 @@ export async function runUntilSubmitted<Schema extends z.ZodType>({
   onToolCall,
 }: {
   model?: StudioModel;
+  /** Which settings model runs the loop when `model` isn't given: the director unless it's operator work. */
+  role?: ModelRole;
   system: string;
   prompt: string;
   tools?: Record<string, Tool>;
@@ -81,7 +85,7 @@ export async function runUntilSubmitted<Schema extends z.ZodType>({
     },
   });
   const result = await generateText({
-    model: model ?? (await loadStudioModel()),
+    model: model ?? (await loadStudioModel(role)),
     system,
     prompt,
     tools: { ...tools, [submit.name]: submitTool },

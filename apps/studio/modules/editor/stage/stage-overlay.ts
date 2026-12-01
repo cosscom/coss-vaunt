@@ -2,7 +2,7 @@ import { type BlurGuideShapes, blurGuideShapes } from "@coss/vaunt-engine/stage/
 import type { LayerGeometry } from "@coss/vaunt-engine/stage/camera-projection";
 import { type CanvasMode, dragTarget } from "@coss/vaunt-engine/stage/canvas-drag";
 import { deviceOutline } from "@coss/vaunt-engine/stage/clip-picking";
-import { type CursorSource, withBlurOnCursor } from "@coss/vaunt-engine/stage/cursor-focus";
+import { type FocusSource, withBlurOnAttention } from "@coss/vaunt-engine/stage/cursor-focus";
 import { depthOfFieldParams } from "@coss/vaunt-engine/stage/depth-of-field";
 import { type RotationGizmo, type RotationKey, rotationGizmo } from "@coss/vaunt-engine/stage/rotation-gizmo";
 import { resolveBlurSettings } from "@coss/vaunt-engine/storyboard/blur-settings";
@@ -11,7 +11,7 @@ import {
   type PropertyValues,
 } from "@coss/vaunt-engine/storyboard/property-evaluation";
 import type { BlurSettings, Project } from "@coss/vaunt-engine/storyboard/storyboard-schema";
-import { activeClipsAt } from "@coss/vaunt-engine/storyboard/track-resolution";
+import { activeClipsAt, mediaTime } from "@coss/vaunt-engine/storyboard/track-resolution";
 import { drawBlurGuides } from "./blur-guides-drawing";
 import { drawRotationGizmo } from "./rotation-gizmo-drawing";
 import { drawLayerOutline } from "./selection-outline-drawing";
@@ -36,8 +36,8 @@ export type StageOverlayState = {
   outlineSelection: boolean;
   /** Where a text layer is drawn; text is HTML, so the stage panel measures it. */
   textRect: (clipId: string) => FrameRect | null;
-  /** A clip's recorded cursor, so blur guides that follow it draw where the blur is. */
-  cursorFor: (clipId: string) => CursorSource | null;
+  /** A clip's recorded cursor and attention track, so blur guides that follow them draw where the blur is. */
+  focusFor: (clipId: string) => FocusSource | null;
 };
 
 type LayerAt = (clipId: string) => LayerGeometry | null;
@@ -84,11 +84,11 @@ export function blurGuideTarget(
   const geometry = entry ? layerAt(entry.clip.id) : null;
   const settings = entry ? resolveBlurSettings(entry.clip) : null;
   if (!entry || !geometry || !settings?.enabled) return null;
-  const values = withBlurOnCursor(
+  const values = withBlurOnAttention(
     entry.clip,
     evaluateClipProperties(entry.clip, entry.localTime),
-    entry.localTime,
-    state.cursorFor(entry.clip.id)
+    mediaTime(entry.clip, entry.localTime),
+    state.focusFor(entry.clip.id)
   );
   const params = depthOfFieldParams(settings, values, geometry);
   const shapes = blurGuideShapes(settings, params, geometry, [values.focusX, values.focusY]);
